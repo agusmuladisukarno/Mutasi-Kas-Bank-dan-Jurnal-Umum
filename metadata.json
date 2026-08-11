@@ -1,0 +1,6 @@
+{
+  "name": "Aplikasi Pencatatan Keuangan & Akuntansi",
+  "description": "Aplikasi pencatatan kas/bank masuk & keluar, transfer, jurnal umum, kelola Chart of Accounts (COA), serta laporan keuangan lengkap.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

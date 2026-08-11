@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10pt;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide navigation, headers, footers, buttons, and non-printable elements */
+  header,
+  nav,
+  footer,
+  button,
+  input,
+  select,
+  .no-print,
+  .print-hidden,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Show elements designated for print */
+  .hidden.print\:block {
+    display: block !important;
+  }
+  .hidden.print\:flex {
+    display: flex !important;
+  }
+
+  /* Ensure background colors & text contrast look clean and crisp on physical printers */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Reset layout constraints for print */
+  main,
+  .max-w-7xl,
+  .max-w-5xl,
+  .max-w-4xl,
+  .max-w-3xl {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Force white background and dark text on cards/containers */
+  #report-printable-area,
+  .bg-slate-900,
+  .bg-slate-950,
+  .bg-slate-800,
+  .bg-slate-800\/90,
+  .bg-slate-800\/80,
+  .bg-slate-800\/50,
+  .bg-slate-800\/40,
+  .bg-indigo-950\/20,
+  .bg-emerald-950\/40,
+  .bg-rose-950\/40 {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+
+  .text-white,
+  .text-slate-100,
+  .text-slate-200,
+  .text-slate-300,
+  .text-slate-400,
+  .text-slate-500 {
+    color: #0f172a !important;
+  }
+
+  .text-emerald-400,
+  .text-emerald-300 {
+    color: #047857 !important;
+  }
+
+  .text-rose-400,
+  .text-rose-300 {
+    color: #be123c !important;
+  }
+
+  .text-indigo-400,
+  .text-indigo-300,
+  .text-indigo-200 {
+    color: #4338ca !important;
+  }
+
+  .text-amber-400,
+  .text-amber-300 {
+    color: #b45309 !important;
+  }
+
+  .border-slate-700,
+  .border-slate-800,
+  .border-slate-700\/80,
+  .border-slate-800\/60 {
+    border-color: #e2e8f0 !important;
+  }
+}
+
