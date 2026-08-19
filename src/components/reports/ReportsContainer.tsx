@@ -9,9 +9,8 @@ import {
   Download,
   Loader2,
   FolderTree,
+  Printer,
 } from 'lucide-react';
-// @ts-ignore
-import html2pdf from 'html2pdf.js';
 import { Account, Transaction } from '../../types';
 import { GeneralLedger } from './GeneralLedger';
 import { TrialBalance } from './TrialBalance';
@@ -19,6 +18,9 @@ import { IncomeStatement } from './IncomeStatement';
 import { EquityStatement } from './EquityStatement';
 import { BalanceSheet } from './BalanceSheet';
 import { CoaListReport } from './CoaListReport';
+import { ReportCommentsSection } from './ReportCommentsSection';
+import { ReportPrintModal } from './ReportPrintModal';
+import { generateReportPDF } from '../../utils/pdfGenerator';
 
 export type ReportSubTab =
   | 'daftar-coa'
@@ -34,6 +36,9 @@ interface ReportsContainerProps {
   companyName?: string;
   selectedReportSubTab?: ReportSubTab;
   onReportSubTabChange?: (tab: ReportSubTab) => void;
+  currentUserEmail?: string | null;
+  currentUserName?: string | null;
+  databaseId?: string;
 }
 
 export const ReportsContainer: React.FC<ReportsContainerProps> = ({
@@ -42,6 +47,9 @@ export const ReportsContainer: React.FC<ReportsContainerProps> = ({
   companyName,
   selectedReportSubTab,
   onReportSubTabChange,
+  currentUserEmail,
+  currentUserName,
+  databaseId,
 }) => {
   const [internalActiveReport, setInternalActiveReport] = useState<ReportSubTab>('daftar-coa');
 
@@ -57,158 +65,156 @@ export const ReportsContainer: React.FC<ReportsContainerProps> = ({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [isExportingPDF, setIsExportingPDF] = useState(false);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   const reportTabs = [
-    { id: 'daftar-coa', label: '1. Daftar Bagan Akun (COA)', icon: FolderTree },
-    { id: 'buku-besar', label: '2. Buku Besar (GL)', icon: BookOpen },
-    { id: 'trial-balance', label: '3. Neraca Saldo', icon: Scale },
-    { id: 'laba-rugi', label: '4. Laba Rugi', icon: TrendingUp },
-    { id: 'perubahan-modal', label: '5. Perubahan Modal', icon: PieChart },
-    { id: 'neraca', label: '6. Neraca Keuangan', icon: FileSpreadsheet },
+    {
+      id: 'daftar-coa',
+      num: '01',
+      title: 'Bagan Akun',
+      sub: 'COA',
+      label: 'Daftar Bagan Akun (COA)',
+      fullName: 'Daftar Bagan Akun (COA)',
+      icon: FolderTree,
+    },
+    {
+      id: 'buku-besar',
+      num: '02',
+      title: 'Buku Besar',
+      sub: 'GL / General Ledger',
+      label: 'Buku Besar (GL)',
+      fullName: 'Buku Besar (GL)',
+      icon: BookOpen,
+    },
+    {
+      id: 'trial-balance',
+      num: '03',
+      title: 'Neraca Saldo',
+      sub: 'Trial Balance',
+      label: 'Neraca Saldo',
+      fullName: 'Neraca Saldo (Trial Balance)',
+      icon: Scale,
+    },
+    {
+      id: 'laba-rugi',
+      num: '04',
+      title: 'Laba Rugi',
+      sub: 'Komprehensif',
+      label: 'Penghasilan Komprehensif (Laba Rugi)',
+      fullName: 'Penghasilan Komprehensif (Laba Rugi)',
+      icon: TrendingUp,
+    },
+    {
+      id: 'perubahan-modal',
+      num: '05',
+      title: 'Aset Neto',
+      sub: 'Perubahan Modal',
+      label: 'Perubahan Aset Neto (Modal)',
+      fullName: 'Perubahan Aset Neto (Modal)',
+      icon: PieChart,
+    },
+    {
+      id: 'neraca',
+      num: '06',
+      title: 'Posisi Keuangan',
+      sub: 'Neraca',
+      label: 'Posisi Keuangan (Neraca)',
+      fullName: 'Posisi Keuangan (Neraca)',
+      icon: FileSpreadsheet,
+    },
   ];
 
-  const getReportTitle = () => {
-    switch (activeReport) {
-      case 'daftar-coa':
-        return 'LAPORAN DAFTAR CHART OF ACCOUNTS (BAGAN AKUN)';
-      case 'buku-besar':
-        return 'LAPORAN BUKU BESAR (GENERAL LEDGER)';
-      case 'trial-balance':
-        return 'LAPORAN NERACA SALDO (TRIAL BALANCE)';
-      case 'laba-rugi':
-        return 'LAPORAN LABA RUGI';
-      case 'perubahan-modal':
-        return 'LAPORAN PERUBAHAN MODAL';
-      case 'neraca':
-        return 'LAPORAN NERACA KEUANGAN';
-      default:
-        return 'LAPORAN KEUANGAN';
-    }
-  };
-
-  const formatDateIndo = (dateStr?: string) => {
-    if (!dateStr) return '';
-    const parts = dateStr.split('-');
-    if (parts.length !== 3) return dateStr;
-    const year = parts[0];
-    const month = parseInt(parts[1], 10);
-    const day = parseInt(parts[2], 10);
-    const months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return `${day} ${months[month - 1]} ${year}`;
-  };
-
-  const getPeriodSubtitle = () => {
-    if (activeReport === 'neraca') {
-      return `Per Tanggal: ${endDate ? formatDateIndo(endDate) : 'Saat Ini'}`;
-    }
-    if (startDate && endDate) {
-      return `Periode: ${formatDateIndo(startDate)} s/d ${formatDateIndo(endDate)}`;
-    }
-    if (startDate) {
-      return `Periode: Mulai ${formatDateIndo(startDate)}`;
-    }
-    if (endDate) {
-      return `Periode: Sampai Tanggal ${formatDateIndo(endDate)}`;
-    }
-    return 'Periode: Seluruh Data / Akumulasi';
-  };
-
   const handleSavePDF = async () => {
-    const element = document.getElementById('report-printable-area');
-    if (!element) return;
-
     setIsExportingPDF(true);
-
     try {
-      const opt = {
-        margin: [10, 10, 12, 10] as [number, number, number, number],
-        filename: `Laporan_${activeReport}_${new Date().toISOString().slice(0, 10)}.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.98 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          logging: false,
-          onclone: (clonedDoc: Document) => {
-            // Sanitize oklch, oklab, and modern color functions across all style tags to prevent html2canvas parsing errors
-            const sanitizeCss = (cssText: string): string => {
-              if (!cssText) return cssText;
-              let sanitized = cssText.replace(/\b(oklch|oklab)\s*\(([^)]+)\)/gi, (match, type, content) => {
-                try {
-                  const parts = content.split('/').map((s: string) => s.trim());
-                  const alpha = parts[1] ? parseFloat(parts[1]) : 1;
-                  const lch = parts[0].trim().split(/\s+/).map((v: string) => parseFloat(v));
-                  if (lch.length >= 1 && !isNaN(lch[0])) {
-                    let l = lch[0];
-                    if (content.includes('%') && l > 1) l = l / 100;
-                    const val = Math.min(255, Math.max(0, Math.round(l * 255)));
-                    return alpha < 1 ? `rgba(${val}, ${val}, ${val}, ${alpha})` : `rgb(${val}, ${val}, ${val})`;
-                  }
-                } catch {
-                  // fallback
-                }
-                return 'rgb(30, 41, 59)';
-              });
-              sanitized = sanitized.replace(/color-mix\([^)]+\)/gi, 'rgb(30, 41, 59)');
-              return sanitized;
-            };
-
-            const styles = clonedDoc.querySelectorAll('style');
-            styles.forEach((style) => {
-              if (style.innerHTML) {
-                style.innerHTML = sanitizeCss(style.innerHTML);
-              }
-            });
-
-            // Sanitize all elements' inline style attributes
-            const allEls = clonedDoc.querySelectorAll('*');
-            allEls.forEach((el) => {
-              const htmlEl = el as HTMLElement;
-              if (htmlEl.style && htmlEl.style.cssText) {
-                htmlEl.style.cssText = sanitizeCss(htmlEl.style.cssText);
-              }
-            });
-          },
-        },
-        jsPDF: { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const },
-      };
-
-      await html2pdf().set(opt).from(element).save();
+      generateReportPDF({
+        activeReport,
+        accounts,
+        transactions,
+        companyName: companyName || 'SISTEM AKUNTANSI PERUSAHAAN',
+        startDate,
+        endDate,
+      });
     } catch (err) {
       console.error('Error exporting PDF:', err);
+      alert('Gagal mengunduh PDF secara otomatis. Silakan gunakan tombol "Cetak / Simpan PDF Browser".');
     } finally {
       setIsExportingPDF(false);
     }
   };
 
+  const handlePrintPDF = () => {
+    setIsPrintModalOpen(true);
+  };
+
   return (
     <div className="space-y-6">
-      {/* Container Header */}
-      <div className="bg-slate-800/90 border border-slate-700/80 rounded-xl p-5 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4 print:hidden">
-        <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <FileSpreadsheet className="w-6 h-6 text-emerald-400" />
-            Laporan Keuangan & Akuntansi
-          </h2>
-          <p className="text-xs text-slate-400 mt-1">
-            Gunakan filter tanggal untuk menyesuaikan periode laporan keuangan
-          </p>
-        </div>
+      {/* Dynamic Wrap Sub-tabs Navigation (Segi 4 Sama Sisi / Aspect-Square) */}
+      <div className="bg-[#c31a62] border border-[#a51552] rounded-xl p-2 sm:p-2.5 text-white print:hidden shadow-md" id="financial-reports-tab-panel">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2">
+          {reportTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeReport === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                id={`tab-report-${tab.id}`}
+                onClick={() => setActiveReport(tab.id as ReportSubTab)}
+                title={tab.fullName}
+                className={`aspect-square flex flex-col items-center justify-center gap-1 p-1.5 sm:p-2 rounded-lg border transition-all duration-200 cursor-pointer relative overflow-hidden group text-center focus:outline-none focus:ring-1 focus:ring-emerald-400 active:scale-95 ${
+                  isActive
+                    ? 'bg-gradient-to-b from-emerald-600 to-emerald-700 border-emerald-400 text-white shadow-md shadow-emerald-950/40 ring-1 ring-emerald-400/50 font-bold scale-[1.02]'
+                    : 'bg-slate-900/60 border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-750 hover:border-slate-500 hover:scale-[1.02] shadow-sm'
+                }`}
+              >
+                {/* Status Dot */}
+                <div className="absolute top-1.5 right-1.5">
+                  {isActive ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse block shadow-sm" />
+                  ) : (
+                    <span className="w-1 h-1 rounded-full bg-slate-700 block group-hover:bg-slate-500 transition-colors" />
+                  )}
+                </div>
 
+                {/* Icon Box */}
+                <div
+                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-all duration-200 group-hover:scale-105 shadow-inner shrink-0 ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-slate-800/80 text-slate-400 group-hover:text-emerald-400 group-hover:bg-slate-800 border border-slate-700/60'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                </div>
+
+                {/* Title & Subtitle */}
+                <div className="w-full flex flex-col items-center justify-center px-0.5">
+                  <span
+                    className={`text-[11px] sm:text-xs font-bold leading-tight line-clamp-1 ${
+                      isActive ? 'text-white' : 'text-slate-200 group-hover:text-white'
+                    }`}
+                  >
+                    {tab.title}
+                  </span>
+                  <span
+                    className={`text-[9px] sm:text-[10px] font-medium leading-tight line-clamp-1 ${
+                      isActive ? 'text-emerald-100/90' : 'text-slate-400 group-hover:text-slate-300'
+                    }`}
+                  >
+                    {tab.sub}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Reports Toolbar: Filter Tanggal & Export Action */}
+      <div className="bg-slate-800/90 border border-slate-700/80 rounded-xl p-3 sm:p-4 text-white flex flex-wrap items-center justify-between gap-3 print:hidden shadow-sm">
         {/* Global Date Filter for Reports */}
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2">
           {activeReport === 'neraca' ? (
             /* Neraca: Only End Date / As-of Date ("Per Tanggal") */
             <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white shadow-inner">
@@ -263,8 +269,8 @@ export const ReportsContainer: React.FC<ReportsContainerProps> = ({
             <button
               onClick={handleSavePDF}
               disabled={isExportingPDF}
-              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-all shadow-md cursor-pointer"
-              title="Simpan Laporan langsung sebagai File PDF"
+              className="flex items-center gap-2 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-all shadow-md cursor-pointer"
+              title="Unduh Laporan langsung ke file PDF (.pdf)"
               id="btn-save-pdf"
             >
               {isExportingPDF ? (
@@ -274,52 +280,22 @@ export const ReportsContainer: React.FC<ReportsContainerProps> = ({
               )}
               <span>{isExportingPDF ? 'Mengunduh PDF...' : 'Simpan PDF'}</span>
             </button>
-          </div>
-        </div>
-      </div>
 
-      {/* Sub-tabs Navigation */}
-      <div className="bg-slate-800/90 border border-slate-700/80 rounded-xl p-2 text-white overflow-x-auto scrollbar-none print:hidden">
-        <div className="flex gap-1.5 min-w-max">
-          {reportTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeReport === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveReport(tab.id as ReportSubTab)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold transition-all ${
-                  isActive
-                    ? 'bg-emerald-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/60'
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+            <button
+              onClick={handlePrintPDF}
+              className="flex items-center gap-2 px-3.5 py-2 bg-slate-700 hover:bg-slate-600 active:scale-95 text-slate-200 hover:text-white text-xs font-semibold rounded-lg border border-slate-600 transition-all shadow-md cursor-pointer"
+              title="Cetak Laporan atau Simpan via Print Dialog Browser"
+              id="btn-print-pdf"
+            >
+              <Printer className="w-4 h-4 text-slate-300" />
+              <span>Cetak / Print PDF</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Report Content Printable Area */}
       <div id="report-printable-area" className="space-y-6 print:p-0">
-        {/* Official Print Kop (Visible in print / PDF output) */}
-        <div className="hidden print:block mb-6 text-center border-b pb-4 border-slate-300">
-          <h1 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
-            {companyName || 'SISTEM AKUNTANSI & KAS PERUSAHAAN'}
-          </h1>
-          <h2 className="text-base font-bold text-slate-800 mt-1">{getReportTitle()}</h2>
-          <p className="text-xs text-slate-600 mt-1">
-            {getPeriodSubtitle()} | Tanggal Cetak:{' '}
-            {new Date().toLocaleDateString('id-ID', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}
-          </p>
-        </div>
-
         {activeReport === 'daftar-coa' && (
           <CoaListReport
             accounts={accounts}
@@ -379,6 +355,15 @@ export const ReportsContainer: React.FC<ReportsContainerProps> = ({
           />
         )}
 
+        {/* Report Comments & Evaluation Section (Max 140 Chars per comment) */}
+        <ReportCommentsSection
+          activeReport={activeReport}
+          activeReportLabel={reportTabs.find((t) => t.id === activeReport)?.label || 'Laporan'}
+          currentUserEmail={currentUserEmail}
+          currentUserName={currentUserName}
+          databaseId={databaseId}
+        />
+
         {/* Official Signature Footer (Visible in print / PDF output) */}
         <div className="hidden print:block mt-12 pt-6 border-t border-slate-300">
           <div className="grid grid-cols-2 text-center text-xs text-slate-800">
@@ -397,6 +382,18 @@ export const ReportsContainer: React.FC<ReportsContainerProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Interactive Report Print & PDF Preview Modal */}
+      <ReportPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        activeReport={activeReport}
+        accounts={accounts}
+        transactions={transactions}
+        companyName={companyName}
+        startDate={startDate}
+        endDate={endDate}
+      />
     </div>
   );
 };

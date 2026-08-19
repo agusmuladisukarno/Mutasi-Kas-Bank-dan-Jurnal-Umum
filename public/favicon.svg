@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" height="100%">
+  <!-- Dark Background matching Image 2 -->
+  <rect width="1000" height="1000" rx="200" fill="#040813" />
+  <g transform="translate(50, 50) scale(0.9)">
+    <!-- Top-Right Red Circle Dot -->
+    <circle cx="890" cy="305" r="82" fill="#E51010" />
+    
+    <!-- Bottom-Left Red Circle Dot -->
+    <circle cx="110" cy="695" r="82" fill="#E51010" />
+
+    <!-- Top Red Swoosh -->
+    <path d="M 120 500 
+             C 100 320, 260 150, 820 150
+             C 600 170, 300 240, 200 380
+             C 160 430, 130 470, 120 500 Z" 
+          fill="#E51010" />
+
+    <!-- Bottom Red Swoosh -->
+    <path d="M 880 500 
+             C 900 680, 740 850, 180 850
+             C 400 830, 700 760, 800 620
+             C 840 570, 870 530, 880 500 Z" 
+          fill="#E51010" />
+
+    <!-- Blue Pointer Wings (Top-Right & Bottom-Left) -->
+    <!-- Top-Right Blue Pointer -->
+    <path d="M 380 620 
+             L 900 140 
+             L 620 280 
+             C 560 250, 480 250, 420 290 Z" 
+          fill="#0B66C2" stroke="#000000" stroke-width="24" stroke-linejoin="round" />
+
+    <!-- Bottom-Left Blue Pointer -->
+    <path d="M 620 380 
+             L 100 860 
+             L 380 720 
+             C 440 750, 520 750, 580 710 Z" 
+          fill="#0B66C2" stroke="#000000" stroke-width="24" stroke-linejoin="round" />
+
+    <!-- Central Blue Circle with Black Outer Border -->
+    <circle cx="500" cy="500" r="190" fill="#0B66C2" stroke="#000000" stroke-width="36" />
+  </g>
+</svg>

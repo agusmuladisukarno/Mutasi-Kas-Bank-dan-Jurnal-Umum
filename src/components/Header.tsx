@@ -4,7 +4,6 @@ import {
   MinusCircle,
   ArrowLeftRight,
   BookOpen,
-  RotateCcw,
   Building2,
   Database,
   ChevronDown,
@@ -12,10 +11,12 @@ import {
   User as UserIcon,
   ShieldCheck,
   Ticket,
+  Crown,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { TransactionType, DatabaseMeta } from '../types';
 import { isDeveloperOrEditor, getUserSubscription } from '../utils/billingStorage';
+import { NotificationPanel } from './NotificationPanel';
 
 interface HeaderProps {
   currentUser?: User | null;
@@ -23,10 +24,14 @@ interface HeaderProps {
   activeDatabase?: DatabaseMeta;
   onOpenDatabaseManager: () => void;
   onOpenTransactionForm: (type: TransactionType) => void;
-  onResetData: () => void;
+  onResetData?: () => void;
   onQuickNav: (tab: string) => void;
   onOpenSubscriptionManager: () => void;
   onOpenUserBilling: () => void;
+  onOpenDeveloperDashboard?: () => void;
+  onOpenTransactionComment?: (transactionId: string) => void;
+  onOpenReportComment?: (reportType: string) => void;
+  onOpenCutOffModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -39,9 +44,14 @@ export const Header: React.FC<HeaderProps> = ({
   onQuickNav,
   onOpenSubscriptionManager,
   onOpenUserBilling,
+  onOpenDeveloperDashboard,
+  onOpenTransactionComment,
+  onOpenReportComment,
+  onOpenCutOffModal,
 }) => {
   const isDevOrEditor = isDeveloperOrEditor(currentUser?.email);
   const userSub = currentUser?.email ? getUserSubscription(currentUser.email, currentUser.displayName || undefined) : null;
+  const isCutOffActive = Boolean(activeDatabase?.cutOffEnabled && activeDatabase?.cutOffDate);
 
   return (
     <header className="bg-gradient-to-r from-red-700 via-red-600 to-red-800 text-white border-b border-red-900 sticky top-0 z-30 shadow-md">
@@ -66,28 +76,55 @@ export const Header: React.FC<HeaderProps> = ({
                 Aplikasi Double Pembukuan Sederhana
               </p>
             </div>
-
-            {/* Database Switcher Button */}
-            <button
-              onClick={onOpenDatabaseManager}
-              className="flex items-center gap-2 px-3 py-1.5 bg-blue-900 hover:bg-blue-950 border border-blue-400/50 rounded-xl text-xs transition-all shadow-sm cursor-pointer ml-auto lg:ml-3 text-white"
-              title="Klik untuk ganti atau kelola database"
-            >
-              <Database className="w-4 h-4 text-blue-300 shrink-0" />
-              <div className="text-left">
-                <span className="text-[9px] text-blue-200 block uppercase font-bold leading-none">
-                  DATABASE ACTIVE
-                </span>
-                <span className="font-bold text-white text-xs block leading-tight truncate max-w-[150px]">
-                  {activeDatabase?.name || 'Database Utama'}
-                </span>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-blue-200 shrink-0" />
-            </button>
           </div>
 
           {/* Quick Action Buttons & User Profile */}
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end">
+            {/* Cut-Off Quick Button / Indicator */}
+            {onOpenCutOffModal && (
+              <button
+                onClick={onOpenCutOffModal}
+                id="header-cutoff-manager-btn"
+                className={`flex items-center gap-1.5 px-3 py-2 border rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm active:scale-95 ${
+                  isCutOffActive
+                    ? 'bg-amber-950/70 hover:bg-amber-900 border-amber-400 text-amber-200'
+                    : 'bg-black/30 hover:bg-black/50 border-white/30 text-white'
+                }`}
+                title={
+                  isCutOffActive
+                    ? `Cut-Off Aktif: s/d ${activeDatabase?.cutOffDate}. Klik untuk kelola.`
+                    : 'Atur Tanggal Cut-Off Data Pembukuan'
+                }
+              >
+                <ShieldCheck className={`w-4 h-4 ${isCutOffActive ? 'text-amber-400' : 'text-slate-300'}`} />
+                <span>{isCutOffActive ? `Cut-Off: ${activeDatabase?.cutOffDate}` : 'Cut-Off Data'}</span>
+              </button>
+            )}
+
+            {/* Kelola Database Button */}
+            <button
+              onClick={onOpenDatabaseManager}
+              id="header-database-manager-btn"
+              className="flex items-center gap-1.5 px-3 py-2 bg-black/30 hover:bg-black/50 border border-white/30 hover:border-white/60 rounded-xl text-xs font-bold text-white transition-all cursor-pointer shadow-sm active:scale-95"
+              title="Buka Menu Kelola Database"
+            >
+              <Database className="w-4 h-4 text-emerald-300" />
+              <span>Kelola Database</span>
+            </button>
+
+            {/* Notification Bell Dropdown */}
+            <NotificationPanel
+              activeDatabase={activeDatabase}
+              currentUserEmail={currentUser?.email}
+              isDeveloper={isDevOrEditor}
+              onOpenTransactionComment={(trxId) => {
+                if (onOpenTransactionComment) onOpenTransactionComment(trxId);
+              }}
+              onOpenReportComment={(repType) => {
+                if (onOpenReportComment) onOpenReportComment(repType);
+              }}
+            />
+
             {/* Subscription & Voucher Status Button for Users */}
             <button
               onClick={onOpenUserBilling}
@@ -109,62 +146,30 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </button>
 
-            {/* Exclusive Developer & Editor Menu Button */}
+            {/* Exclusive Developer & Editor Menu Buttons */}
             {isDevOrEditor && (
-              <button
-                onClick={onOpenSubscriptionManager}
-                className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-black rounded-xl transition-all shadow-md active:scale-95 cursor-pointer border border-amber-300/40"
-                title="Khusus Pengembang & Editor: Kelola Voucher & Tagihan Langganan"
-              >
-                <ShieldCheck className="w-4 h-4 text-amber-200" />
-                <span>Kelola Tagihan & Voucher</span>
-              </button>
+              <>
+                {onOpenDeveloperDashboard && (
+                  <button
+                    onClick={onOpenDeveloperDashboard}
+                    className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-blue-700 to-indigo-800 hover:from-blue-600 hover:to-indigo-700 text-white text-xs font-black rounded-xl transition-all shadow-md active:scale-95 cursor-pointer border border-blue-400/50"
+                    title="Khusus Pengembang: Dasbor Semua Database Pengguna"
+                  >
+                    <Crown className="w-4 h-4 text-amber-300" />
+                    <span>Dasbor DB Dev</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={onOpenSubscriptionManager}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-black rounded-xl transition-all shadow-md active:scale-95 cursor-pointer border border-amber-300/40"
+                  title="Khusus Pengembang & Editor: Kelola Voucher & Tagihan Langganan"
+                >
+                  <ShieldCheck className="w-4 h-4 text-amber-200" />
+                  <span>Kelola Tagihan & Voucher</span>
+                </button>
+              </>
             )}
-
-            <button
-              onClick={() => onOpenTransactionForm('KAS_MASUK')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95 cursor-pointer"
-              id="btn-quick-kas-masuk"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>Kas Masuk</span>
-            </button>
-
-            <button
-              onClick={() => onOpenTransactionForm('KAS_KELUAR')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-red-900 hover:bg-red-950 border border-red-400/40 text-white text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95 cursor-pointer"
-              id="btn-quick-kas-keluar"
-            >
-              <MinusCircle className="w-4 h-4" />
-              <span>Kas Keluar</span>
-            </button>
-
-            <button
-              onClick={() => onOpenTransactionForm('TRANSFER')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-blue-800 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95 cursor-pointer"
-              id="btn-quick-transfer"
-            >
-              <ArrowLeftRight className="w-4 h-4" />
-              <span>Transfer</span>
-            </button>
-
-            <button
-              onClick={() => onOpenTransactionForm('JURNAL_UMUM')}
-              className="flex items-center gap-1.5 px-3 py-2 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-lg transition-all shadow-sm active:scale-95 cursor-pointer"
-              id="btn-quick-jurnal"
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>Jurnal Umum</span>
-            </button>
-
-            <button
-              onClick={onResetData}
-              title="Reset ke Sample Data"
-              className="p-2 text-white hover:bg-red-800 rounded-lg transition-colors border border-red-500/50 cursor-pointer"
-              id="btn-reset-data"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
 
             {/* User Profile Badge & Logout Button */}
             {currentUser && (

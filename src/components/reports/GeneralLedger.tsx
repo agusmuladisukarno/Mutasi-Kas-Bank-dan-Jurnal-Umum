@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
+import { ExternalLink, Link2 } from 'lucide-react';
 import { Account, Transaction } from '../../types';
 import { formatRupiah, getGeneralLedger } from '../../utils/accounting';
+import { SearchableAccountSelect } from '../common/SearchableAccountSelect';
 
 interface GeneralLedgerProps {
   accounts: Account[];
@@ -35,30 +37,26 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = ({
     selectedAccount,
     transactions,
     startDate,
-    endDate
+    endDate,
+    accounts
   );
 
   return (
     <div className="space-y-4">
       {/* Account Selector */}
       <div className="p-4 bg-slate-900/80 border border-slate-700/80 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div>
+        <div className="w-full sm:w-96">
           <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
-            Pilih Akun Buku Besar
+            Pilih / Cari Akun Buku Besar
           </label>
-          <select
+          <SearchableAccountSelect
+            accounts={[...accounts].sort((a, b) => a.code.localeCompare(b.code))}
             value={selectedAccountId}
-            onChange={(e) => setSelectedAccountId(e.target.value)}
-            className="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 w-full sm:w-80"
-          >
-            {accounts
-              .sort((a, b) => a.code.localeCompare(b.code))
-              .map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.code} - {acc.name} ({acc.category})
-                </option>
-              ))}
-          </select>
+            onChange={(val) => val && setSelectedAccountId(val)}
+            placeholder="-- Cari Akun Buku Besar --"
+            required
+            size="md"
+          />
         </div>
 
         <div className="text-right">
@@ -121,22 +119,43 @@ export const GeneralLedger: React.FC<GeneralLedgerProps> = ({
                   </td>
                 </tr>
               ) : (
-                entries.map((entry, idx) => (
-                  <tr key={idx} className="hover:bg-slate-700/30 transition-colors">
-                    <td className="py-3 px-4 text-slate-300 font-sans">{entry.date}</td>
-                    <td className="py-3 px-4 text-emerald-400 font-bold">{entry.transactionNo}</td>
-                    <td className="py-3 px-4 font-sans text-white">{entry.description}</td>
-                    <td className="py-3 px-4 text-right text-indigo-300">
-                      {entry.debit > 0 ? formatRupiah(entry.debit) : '-'}
-                    </td>
-                    <td className="py-3 px-4 text-right text-amber-300">
-                      {entry.credit > 0 ? formatRupiah(entry.credit) : '-'}
-                    </td>
-                    <td className="py-3 px-4 text-right font-bold text-white">
-                      {formatRupiah(entry.runningBalance)}
-                    </td>
-                  </tr>
-                ))
+                entries.map((entry, idx) => {
+                  const isUrl = entry.description && (entry.description.startsWith('http://') || entry.description.startsWith('https://') || entry.description.startsWith('www.'));
+                  const urlTarget = entry.description.startsWith('http') ? entry.description : `https://${entry.description}`;
+
+                  return (
+                    <tr key={idx} className="hover:bg-slate-700/30 transition-colors">
+                      <td className="py-3 px-4 text-slate-300 font-sans">{entry.date}</td>
+                      <td className="py-3 px-4 text-emerald-400 font-bold">{entry.transactionNo}</td>
+                      <td className="py-3 px-4 font-sans text-white">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{entry.description}</span>
+                          {isUrl && (
+                            <a
+                              href={urlTarget}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-400 hover:text-blue-300 underline inline-flex items-center gap-0.5 text-[10px] bg-slate-900 px-1.5 py-0.5 rounded border border-blue-900"
+                              title="Buka link"
+                            >
+                              <ExternalLink className="w-2.5 h-2.5" />
+                              <span>Link</span>
+                            </a>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right text-indigo-300">
+                        {entry.debit > 0 ? formatRupiah(entry.debit) : '-'}
+                      </td>
+                      <td className="py-3 px-4 text-right text-amber-300">
+                        {entry.credit > 0 ? formatRupiah(entry.credit) : '-'}
+                      </td>
+                      <td className="py-3 px-4 text-right font-bold text-white">
+                        {formatRupiah(entry.runningBalance)}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
             <tfoot>

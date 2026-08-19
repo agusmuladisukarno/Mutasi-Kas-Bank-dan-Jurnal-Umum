@@ -1,7 +1,6 @@
 import React from 'react';
 import { Account, Transaction } from '../../types';
 import { formatRupiah, calculateAccountBalances } from '../../utils/accounting';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface TrialBalanceProps {
   accounts: Account[];
@@ -46,8 +45,11 @@ export const TrialBalance: React.FC<TrialBalanceProps> = ({
       }
     }
 
-    totalDebit += debitAmount;
-    totalCredit += creditAmount;
+    // Only sum non-header accounts to keep Trial Balance total balanced without duplication
+    if (!acc.isHeader) {
+      totalDebit += debitAmount;
+      totalCredit += creditAmount;
+    }
 
     return {
       account: acc,
@@ -56,43 +58,8 @@ export const TrialBalance: React.FC<TrialBalanceProps> = ({
     };
   });
 
-  const isBalanced = Math.abs(totalDebit - totalCredit) < 0.01;
-
   return (
     <div className="space-y-4">
-      {/* Header Badge */}
-      <div
-        className={`p-4 border rounded-xl flex items-center justify-between text-xs font-bold ${
-          isBalanced
-            ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-            : 'bg-rose-950/40 border-rose-800 text-rose-300'
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          {isBalanced ? (
-            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-          ) : (
-            <AlertCircle className="w-5 h-5 text-rose-400" />
-          )}
-          <div>
-            <span className="text-sm font-bold block">
-              Neraca Saldo (Trial Balance) - Status:{' '}
-              {isBalanced ? 'SEIMBANG' : 'TIDAK SEIMBANG'}
-            </span>
-            <span className="text-[11px] font-normal text-slate-300">
-              {isBalanced
-                ? 'Seluruh saldo debit dan kredit telah berpasangan secara akurat.'
-                : 'Terdapat selisih sebesar ' + formatRupiah(Math.abs(totalDebit - totalCredit))}
-            </span>
-          </div>
-        </div>
-
-        <div className="text-right font-mono text-xs">
-          <div>Total Debit: {formatRupiah(totalDebit)}</div>
-          <div>Total Kredit: {formatRupiah(totalCredit)}</div>
-        </div>
-      </div>
-
       {/* Table */}
       <div className="border border-slate-700/80 rounded-xl overflow-hidden bg-slate-900/60 shadow-sm">
         <div className="p-4 bg-slate-950 border-b border-slate-700 text-center">
@@ -124,30 +91,54 @@ export const TrialBalance: React.FC<TrialBalanceProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-700/50 text-slate-200 font-mono">
-              {rows.map(({ account, debitAmount, creditAmount }) => (
-                <tr key={account.id} className="hover:bg-slate-700/30 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-emerald-400">
-                    {account.code}
-                  </td>
-                  <td className="py-3 px-4 font-sans font-medium text-white">
-                    {account.name}
-                  </td>
-                  <td className="py-3 px-4 font-sans">
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                      {account.category}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-center font-sans text-[10px] text-slate-400">
-                    {account.normalBalance}
-                  </td>
-                  <td className="py-3 px-4 text-right text-indigo-300 font-bold">
-                    {debitAmount > 0 ? formatRupiah(debitAmount) : '-'}
-                  </td>
-                  <td className="py-3 px-4 text-right text-amber-300 font-bold">
-                    {creditAmount > 0 ? formatRupiah(creditAmount) : '-'}
-                  </td>
-                </tr>
-              ))}
+              {rows.map(({ account, debitAmount, creditAmount }) => {
+                const isHeader = !!account.isHeader;
+                const isChild = !!account.parentCode;
+
+                return (
+                  <tr
+                    key={account.id}
+                    className={`transition-colors ${
+                      isHeader
+                        ? 'bg-slate-800/70 font-bold text-white'
+                        : 'hover:bg-slate-700/30'
+                    }`}
+                  >
+                    <td className="py-3 px-4 font-mono font-bold text-emerald-400">
+                      <div className="flex items-center gap-1.5">
+                        <span>{account.code}</span>
+                        {isHeader && (
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 uppercase font-sans font-bold">
+                            Induk
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 font-sans">
+                      <div className="flex items-center gap-1.5">
+                        {isChild && <span className="text-slate-500 font-mono text-xs select-none">↳</span>}
+                        <span className={`${isHeader ? 'font-bold text-emerald-300' : isChild ? 'text-slate-300' : 'font-medium text-white'}`}>
+                          {account.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 font-sans">
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                        {account.category}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-center font-sans text-[10px] text-slate-400">
+                      {account.normalBalance}
+                    </td>
+                    <td className={`py-3 px-4 text-right font-bold ${isHeader ? 'text-indigo-400 font-extrabold' : 'text-indigo-300'}`}>
+                      {debitAmount > 0 ? formatRupiah(debitAmount) : '-'}
+                    </td>
+                    <td className={`py-3 px-4 text-right font-bold ${isHeader ? 'text-amber-400 font-extrabold' : 'text-amber-300'}`}>
+                      {creditAmount > 0 ? formatRupiah(creditAmount) : '-'}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="bg-slate-900 border-t border-slate-700 font-bold text-white font-mono">

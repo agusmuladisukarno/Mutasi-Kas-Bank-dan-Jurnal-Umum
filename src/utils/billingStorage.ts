@@ -1,6 +1,7 @@
 import { doc, setDoc, onSnapshot, collection } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { isDeveloperModeActive, getCurrentUserEmail } from './storage';
+import { isDeveloperModeActive, getCurrentUserEmail, loadDatabases, saveDatabases, updateDatabaseSubscription } from './storage';
+import { sanitizeForFirestore } from './firestoreSync';
 
 export const DEVELOPER_EMAIL = 'srimuladi.agus@gmail.com';
 
@@ -313,13 +314,33 @@ export function claimVoucherCode(code: string, userEmail: string, userName?: str
   };
   saveVouchers(vouchers);
 
-  // Update subscription
+  // Update user subscription
   updateUserSubscriptionDate(
     userEmail,
     newActiveUntilStr,
     `Paket Voucher ${voucher.months} Bulan`,
     userName
   );
+
+  // Update subscription active date on all databases owned by this user
+  try {
+    const allDbs = loadDatabases();
+    const lowerEmail = userEmail.trim().toLowerCase();
+    const updatedDbs = allDbs.map((d) => {
+      if (d.ownerId?.toLowerCase() === lowerEmail || d.ownerName?.toLowerCase() === lowerEmail) {
+        return {
+          ...d,
+          subscriptionActiveUntil: newActiveUntilStr,
+          subscriptionStatus: 'ACTIVE' as const,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return d;
+    });
+    saveDatabases(updatedDbs);
+  } catch (err) {
+    console.warn('Failed to update DB subscription dates on voucher claim:', err);
+  }
 
   // Create automatic invoice entry (PAID)
   createInvoice({
@@ -437,6 +458,60 @@ export function deleteInvoice(invoiceId: string): void {
   saveInvoices(invoices);
 }
 
+// --- Self Service Billing & Monthly Voucher Helper ---
+export function createSelfServiceBillingAndVoucher(params: {
+  userEmail: string;
+  userName?: string;
+  months: number;
+  pricePerMonth: number;
+  autoClaimVoucher?: boolean;
+}): {
+  invoice: SubscriptionInvoice;
+  voucher?: Voucher;
+  claimResult?: ReturnType<typeof claimVoucherCode>;
+} {
+  const amount = params.months * params.pricePerMonth;
+  const isFreePlan = amount === 0;
+
+  // 1. Create Invoice
+  const invoice = createInvoice({
+    userEmail: params.userEmail,
+    userName: params.userName,
+    periodMonths: params.months,
+    amount,
+    status: isFreePlan ? 'PAID' : 'UNPAID',
+    paymentMethod: isFreePlan ? 'Voucher Gratis Bulanan (Rp 0)' : 'Transfer Bank / QRIS',
+    notes: isFreePlan
+      ? `Tagihan Mandiri & Klaim Voucher Gratis ${params.months} Bulan`
+      : `Tagihan Mandiri Langganan ${params.months} Bulan (Rp ${amount.toLocaleString('id-ID')})`,
+  });
+
+  // 2. Automatically generate bonus voucher code
+  const generatedVouchers = createVouchers({
+    count: 1,
+    months: params.months,
+    description: isFreePlan
+      ? `Bonus Voucher Gratis Bulanan (${params.userEmail})`
+      : `Bonus Voucher Billing ${invoice.id}`,
+    expiresAtDays: 60,
+    createdByEmail: params.userEmail,
+  });
+
+  const bonusVoucher = generatedVouchers[0];
+
+  // 3. Auto claim if requested or free plan
+  let claimResult = undefined;
+  if (params.autoClaimVoucher || isFreePlan) {
+    claimResult = claimVoucherCode(bonusVoucher.code, params.userEmail, params.userName);
+  }
+
+  return {
+    invoice,
+    voucher: bonusVoucher,
+    claimResult,
+  };
+}
+
 // --- Realtime Firestore Cloud Sync for Billing System ---
 let lastBillingSyncHash = '';
 let isSyncingBilling = false;
@@ -463,17 +538,15 @@ export async function syncBillingToCloud(): Promise<void> {
     isSyncingBilling = true;
     const docRef = doc(db, BILLING_FIRESTORE_COLLECTION, BILLING_FIRESTORE_DOC);
 
-    await setDoc(
-      docRef,
-      {
-        vouchers,
-        subscriptions,
-        invoices,
-        editors,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
-    );
+    const payload = sanitizeForFirestore({
+      vouchers,
+      subscriptions,
+      invoices,
+      editors,
+      updatedAt: new Date().toISOString(),
+    });
+
+    await setDoc(docRef, payload, { merge: true });
 
     lastBillingSyncHash = currentHash;
     lastSyncTime = Date.now();

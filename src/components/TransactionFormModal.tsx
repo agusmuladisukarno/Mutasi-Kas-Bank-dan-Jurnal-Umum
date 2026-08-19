@@ -9,6 +9,9 @@ import {
   ArrowLeftRight,
   BookOpen,
   CheckCircle2,
+  Link2,
+  ExternalLink,
+  Lock,
 } from 'lucide-react';
 import {
   Account,
@@ -16,8 +19,12 @@ import {
   JournalLine,
   Transaction,
   TransactionType,
+  DatabaseMeta,
 } from '../types';
 import { formatRupiah } from '../utils/accounting';
+import { isTransactionLockedByCutOff } from '../utils/storage';
+import { IndonesianNumericInput } from './common/IndonesianNumericInput';
+import { SearchableAccountSelect } from './common/SearchableAccountSelect';
 
 interface TransactionFormModalProps {
   isOpen: boolean;
@@ -26,6 +33,7 @@ interface TransactionFormModalProps {
   accounts: Account[];
   initialType: TransactionType;
   editingTransaction?: Transaction | null;
+  databaseMeta?: DatabaseMeta | null;
 }
 
 export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
@@ -35,6 +43,7 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   accounts,
   initialType,
   editingTransaction,
+  databaseMeta,
 }) => {
   const [type, setType] = useState<TransactionType>(initialType);
   const [transactionNo, setTransactionNo] = useState('');
@@ -58,8 +67,12 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Filter active accounts or accounts currently selected in this form
+  // Filter active and non-header accounts (Header accounts cannot be used for transactions)
   const isAccountSelectable = (acc: Account) => {
+    // Header accounts are strictly forbidden for transactions
+    if (acc.isHeader === true) {
+      return false;
+    }
     if (acc.isActive === false) {
       if (
         acc.id === mainAccountId ||
@@ -213,6 +226,13 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
   };
 
   // Calculations & Validations
+  const isDateLocked = isTransactionLockedByCutOff(date, databaseMeta);
+  const isOriginalLocked =
+    editingTransaction?.date
+      ? isTransactionLockedByCutOff(editingTransaction.date, databaseMeta)
+      : false;
+  const isFormLocked = isDateLocked || isOriginalLocked;
+
   const totalAllocations = allocations.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
   const totalJournalDebit = journalLines.reduce((sum, l) => sum + (Number(l.debit) || 0), 0);
   const totalJournalCredit = journalLines.reduce((sum, l) => sum + (Number(l.credit) || 0), 0);
@@ -264,6 +284,63 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
     if (!description.trim()) {
       setErrorMsg('Deskripsi / Keterangan transaksi wajib diisi');
       return;
+    }
+
+    // Cut-Off Date Check (Batas Kunci Transaksi)
+    if (isTransactionLockedByCutOff(date, databaseMeta)) {
+      const cutOffFormatted = databaseMeta?.cutOffDate
+        ? new Date(databaseMeta.cutOffDate).toLocaleDateString('id-ID', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          })
+        : databaseMeta?.cutOffDate;
+      setErrorMsg(
+        `Periode transaksi terkunci oleh Tanggal Cut-Off Data (${cutOffFormatted}). Transaksi pada atau sebelum tanggal ini tidak dapat ditambah atau diubah demi menjaga integritas data keuangan.`
+      );
+      return;
+    }
+
+    // If editing, also ensure the original transaction was not in a locked period
+    if (
+      editingTransaction?.date &&
+      isTransactionLockedByCutOff(editingTransaction.date, databaseMeta)
+    ) {
+      setErrorMsg(
+        `Transaksi asli (${editingTransaction.transactionNo}) berada pada periode terkunci Cut-Off Data dan tidak dapat diubah.`
+      );
+      return;
+    }
+
+    // Explicit validation: Header accounts cannot be used for any transaction
+    const getAccountById = (id?: string) => accounts.find((a) => a.id === id);
+    if (mainAccountId && getAccountById(mainAccountId)?.isHeader) {
+      setErrorMsg(`Akun '${getAccountById(mainAccountId)?.name}' adalah Akun Induk (Header) dan tidak dapat dipakai untuk transaksi.`);
+      return;
+    }
+    if (fromAccountId && getAccountById(fromAccountId)?.isHeader) {
+      setErrorMsg(`Akun Asal '${getAccountById(fromAccountId)?.name}' adalah Akun Induk (Header) dan tidak dapat dipakai untuk transaksi.`);
+      return;
+    }
+    if (toAccountId && getAccountById(toAccountId)?.isHeader) {
+      setErrorMsg(`Akun Tujuan '${getAccountById(toAccountId)?.name}' adalah Akun Induk (Header) dan tidak dapat dipakai untuk transaksi.`);
+      return;
+    }
+    if (adminFeeAccountId && getAccountById(adminFeeAccountId)?.isHeader) {
+      setErrorMsg(`Akun Admin Fee '${getAccountById(adminFeeAccountId)?.name}' adalah Akun Induk (Header) dan tidak dapat dipakai untuk transaksi.`);
+      return;
+    }
+    for (const alloc of allocations) {
+      if (alloc.accountId && getAccountById(alloc.accountId)?.isHeader) {
+        setErrorMsg(`Akun '${getAccountById(alloc.accountId)?.name}' pada alokasi adalah Akun Induk (Header) dan tidak dapat dipakai untuk transaksi.`);
+        return;
+      }
+    }
+    for (const line of journalLines) {
+      if (line.accountId && getAccountById(line.accountId)?.isHeader) {
+        setErrorMsg(`Akun '${getAccountById(line.accountId)?.name}' pada baris jurnal adalah Akun Induk (Header) dan tidak dapat dipakai untuk transaksi.`);
+        return;
+      }
     }
 
     if (type === 'KAS_MASUK' || type === 'KAS_KELUAR') {
@@ -358,77 +435,77 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
 
   if (!isOpen) return null;
 
+  const getTypeMeta = () => {
+    switch (type) {
+      case 'KAS_MASUK':
+        return {
+          title: editingTransaction ? 'Edit Transaksi Kas Masuk' : 'Input Transaksi Kas Masuk',
+          subtitle: 'Penerimaan Dana Kas / Bank',
+          icon: PlusCircle,
+          iconColor: 'text-emerald-400',
+          badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+          submitBtn: 'bg-emerald-600 hover:bg-emerald-500',
+        };
+      case 'KAS_KELUAR':
+        return {
+          title: editingTransaction ? 'Edit Transaksi Kas Keluar' : 'Input Transaksi Kas Keluar',
+          subtitle: 'Pengeluaran Dana Kas / Bank',
+          icon: MinusCircle,
+          iconColor: 'text-rose-400',
+          badgeBg: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+          submitBtn: 'bg-rose-600 hover:bg-rose-500',
+        };
+      case 'TRANSFER':
+        return {
+          title: editingTransaction ? 'Edit Transaksi Transfer Kas/Bank' : 'Input Transaksi Transfer Kas/Bank',
+          subtitle: 'Mutasi Pemindahan Dana Antar Rekening',
+          icon: ArrowLeftRight,
+          iconColor: 'text-indigo-400',
+          badgeBg: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
+          submitBtn: 'bg-indigo-600 hover:bg-indigo-500',
+        };
+      case 'JURNAL_UMUM':
+        return {
+          title: editingTransaction ? 'Edit Transaksi Jurnal Umum' : 'Input Transaksi Jurnal Umum',
+          subtitle: 'Entri Jurnal Multi-Baris (Debit & Kredit)',
+          icon: BookOpen,
+          iconColor: 'text-amber-400',
+          badgeBg: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+          submitBtn: 'bg-amber-600 hover:bg-amber-500',
+        };
+    }
+  };
+
+  const currentMeta = getTypeMeta();
+  const IconComponent = currentMeta.icon;
+
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
       <div className="bg-slate-800 border border-slate-700 rounded-xl max-w-2xl w-full text-white shadow-2xl overflow-hidden my-8 animate-in fade-in zoom-in duration-150">
         {/* Modal Header */}
         <div className="flex items-center justify-between p-4 border-b border-slate-700 bg-slate-900/90">
-          <div className="flex items-center gap-2">
-            {type === 'KAS_MASUK' && <PlusCircle className="w-5 h-5 text-emerald-400" />}
-            {type === 'KAS_KELUAR' && <MinusCircle className="w-5 h-5 text-rose-400" />}
-            {type === 'TRANSFER' && <ArrowLeftRight className="w-5 h-5 text-indigo-400" />}
-            {type === 'JURNAL_UMUM' && <BookOpen className="w-5 h-5 text-amber-400" />}
-            <h3 className="text-base font-bold text-white">
-              {editingTransaction ? 'Edit Transaksi' : 'Input Transaksi Baru'}
-            </h3>
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-slate-800 rounded-xl border border-slate-700">
+              <IconComponent className={`w-5 h-5 ${currentMeta.iconColor}`} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-white">
+                  {currentMeta.title}
+                </h3>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentMeta.badgeBg}`}>
+                  {currentMeta.subtitle}
+                </span>
+              </div>
+            </div>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg"
+            className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-
-        {/* Type Selector Tabs */}
-        {!editingTransaction && (
-          <div className="grid grid-cols-4 bg-slate-900/50 p-2 border-b border-slate-700 text-xs font-semibold gap-1">
-            <button
-              type="button"
-              onClick={() => handleTypeChange('KAS_MASUK')}
-              className={`py-2 rounded-lg text-center transition-all ${
-                type === 'KAS_MASUK'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              Kas Masuk
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeChange('KAS_KELUAR')}
-              className={`py-2 rounded-lg text-center transition-all ${
-                type === 'KAS_KELUAR'
-                  ? 'bg-rose-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              Kas Keluar
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeChange('TRANSFER')}
-              className={`py-2 rounded-lg text-center transition-all ${
-                type === 'TRANSFER'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              Transfer
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTypeChange('JURNAL_UMUM')}
-              className={`py-2 rounded-lg text-center transition-all ${
-                type === 'JURNAL_UMUM'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
-              }`}
-            >
-              Jurnal Umum
-            </button>
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
           {errorMsg && (
@@ -438,7 +515,23 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </div>
           )}
 
-          {/* Common Fields */}
+          {/* Cut-Off Lock Alert Banner */}
+          {isFormLocked && (
+            <div className="p-3 bg-amber-950/80 border border-amber-500/60 rounded-xl text-amber-200 text-xs flex items-start gap-2.5 shadow-md animate-in fade-in">
+              <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <strong className="text-amber-300 font-bold block mb-0.5">
+                  Periode Transaksi Terkunci (Cut-Off Data: {databaseMeta?.cutOffDate})
+                </strong>
+                <p className="leading-relaxed text-amber-200/90 text-[11px]">
+                  Tanggal transaksi yang dipilih ({date}) berada pada atau sebelum Tanggal Cut-Off Data.
+                  Transaksi dalam periode ini dilindungi dan tidak dapat disimpan, ditambah, atau diubah.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Common Header Fields (Baris 1: No. Bukti & Tanggal) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1">
@@ -467,6 +560,121 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </div>
           </div>
 
+          {/* Baris 2 (Tepat di bawah No. Referensi / Bukti): Rekening Kas/Bank & Kontak sesuai Modul */}
+          {(type === 'KAS_MASUK' || type === 'KAS_KELUAR') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  {type === 'KAS_MASUK'
+                    ? 'Rekening Kas/Bank Penerima (Debit)'
+                    : 'Rekening Kas/Bank Sumber (Kredit)'}
+                  <span className="text-rose-400">*</span>
+                </label>
+                <SearchableAccountSelect
+                  accounts={cashBankAccounts}
+                  value={mainAccountId}
+                  onChange={setMainAccountId}
+                  placeholder="-- Pilih / Cari Rekening Kas/Bank --"
+                  required
+                  size="md"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  {type === 'KAS_MASUK' ? 'Diterima Dari (Kontak)' : 'Dibayar Kepada (Kontak)'}
+                </label>
+                <input
+                  type="text"
+                  placeholder="Nama Pelanggan / Vendor / Pihak Ketiga"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TRANSFER: Rekening Asal & Tujuan di bawah No. Referensi */}
+          {type === 'TRANSFER' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Dari Rekening Kas/Bank Asal (Kredit) <span className="text-rose-400">*</span>
+                  </label>
+                  <SearchableAccountSelect
+                    accounts={cashBankAccounts}
+                    value={fromAccountId}
+                    onChange={setFromAccountId}
+                    placeholder="-- Pilih / Cari Rekening Asal --"
+                    required
+                    size="md"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Ke Rekening Kas/Bank Tujuan (Debit) <span className="text-rose-400">*</span>
+                  </label>
+                  <SearchableAccountSelect
+                    accounts={cashBankAccounts}
+                    value={toAccountId}
+                    onChange={setToAccountId}
+                    placeholder="-- Pilih / Cari Rekening Tujuan --"
+                    required
+                    size="md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Nominal Transfer (Rp) <span className="text-rose-400">*</span>
+                  </label>
+                  <IndonesianNumericInput
+                    prefix="Rp"
+                    placeholder="0"
+                    value={transferAmount}
+                    onChange={(val) => setTransferAmount(val)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded-lg pr-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 bg-slate-900/60 border border-slate-700 rounded-lg">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Biaya Admin (Rp)
+                    </label>
+                    <IndonesianNumericInput
+                      prefix="Rp"
+                      placeholder="0"
+                      value={adminFeeAmount}
+                      onChange={(val) => setAdminFeeAmount(val)}
+                      className="w-full bg-slate-800 border border-slate-700 rounded pr-2.5 py-1 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                      Akun Beban Admin
+                    </label>
+                    <SearchableAccountSelect
+                      accounts={accounts.filter((a) => a.category === 'BEBAN')}
+                      value={adminFeeAccountId}
+                      onChange={setAdminFeeAccountId}
+                      placeholder="-- Cari Beban --"
+                      size="xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Baris 3: Keterangan Transaksi */}
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">
               Keterangan Transaksi <span className="text-rose-400">*</span>
@@ -481,46 +689,9 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             />
           </div>
 
-          {(type === 'KAS_MASUK' || type === 'KAS_KELUAR') && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
-                {type === 'KAS_MASUK' ? 'Diterima Dari (Kontak)' : 'Dibayar Kepada (Kontak)'}
-              </label>
-              <input
-                type="text"
-                placeholder="Nama Pelanggan / Vendor / Pihak Ketiga"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-          )}
-
-          {/* KAS MASUK & KAS KELUAR SPECIFIC FORM */}
+          {/* KAS MASUK & KAS KELUAR: Rincian Akun Alokasi */}
           {(type === 'KAS_MASUK' || type === 'KAS_KELUAR') && (
             <div className="space-y-4 pt-2 border-t border-slate-700">
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  {type === 'KAS_MASUK'
-                    ? 'Rekening Kas/Bank Penerima (Debit)'
-                    : 'Rekening Kas/Bank Sumber (Kredit)'}
-                  <span className="text-rose-400">*</span>
-                </label>
-                <select
-                  value={mainAccountId}
-                  onChange={(e) => setMainAccountId(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-medium text-white focus:outline-none focus:border-emerald-500"
-                  required
-                >
-                  <option value="">-- Pilih Rekening Kas / Bank --</option>
-                  {cashBankAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code} - {acc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               {/* Allocations Breakdown */}
               <div>
                 <div className="flex items-center justify-between mb-2">
@@ -538,57 +709,84 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   </button>
                 </div>
 
-                <div className="space-y-2">
-                  {allocations.map((alloc, idx) => (
+                <div className="space-y-2.5">
+                  {allocations.map((alloc) => (
                     <div
                       key={alloc.id}
-                      className="p-3 bg-slate-900/80 border border-slate-700/80 rounded-lg grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                      className="p-3 bg-slate-900/90 border border-slate-700/80 rounded-xl space-y-2 shadow-xs"
                     >
-                      <div className="sm:col-span-6">
-                        <select
-                          value={alloc.accountId}
-                          onChange={(e) =>
-                            updateAllocationField(alloc.id, 'accountId', e.target.value)
-                          }
-                          className="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                          required
-                        >
-                          <option value="">-- Pilih Akun Alokasi --</option>
-                          {allAccountsSorted.map((acc) => (
-                            <option key={acc.id} value={acc.id}>
-                              {acc.code} - {acc.name} ({acc.category})
-                            </option>
-                          ))}
-                        </select>
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                        <div className="sm:col-span-6">
+                          <SearchableAccountSelect
+                            accounts={allAccountsSorted}
+                            value={alloc.accountId}
+                            onChange={(val) =>
+                              updateAllocationField(alloc.id, 'accountId', val)
+                            }
+                            placeholder="-- Pilih / Cari Akun Alokasi --"
+                            required
+                            size="sm"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-5">
+                          <IndonesianNumericInput
+                            prefix="Rp"
+                            placeholder="Nominal Rp"
+                            value={alloc.amount}
+                            onChange={(val) =>
+                              updateAllocationField(alloc.id, 'amount', val)
+                            }
+                            className="w-full bg-slate-800 border border-slate-700 rounded-lg pr-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
+                            required
+                          />
+                        </div>
+
+                        <div className="sm:col-span-1 text-right">
+                          <button
+                            type="button"
+                            onClick={() => removeAllocationLine(alloc.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                            title="Hapus baris"
+                            disabled={allocations.length <= 1}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="sm:col-span-5">
-                        <input
-                          type="number"
-                          placeholder="Nominal Rp"
-                          value={alloc.amount || ''}
-                          onChange={(e) =>
-                            updateAllocationField(
-                              alloc.id,
-                              'amount',
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                          className="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
-                          required
-                        />
-                      </div>
-
-                      <div className="sm:col-span-1 text-right">
-                        <button
-                          type="button"
-                          onClick={() => removeAllocationLine(alloc.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-400 rounded transition-colors"
-                          title="Hapus baris"
-                          disabled={allocations.length <= 1}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                      {/* Catatan / Link Nominal per baris (Maks. 140 karakter) */}
+                      <div className="flex items-center gap-2 pt-1.5 border-t border-slate-800">
+                        <div className="relative flex-1">
+                          <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                            <Link2 className="w-3.5 h-3.5" />
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={140}
+                            value={alloc.description || ''}
+                            onChange={(e) =>
+                              updateAllocationField(alloc.id, 'description', e.target.value)
+                            }
+                            placeholder="Catatan / Link bukti nominal baris ini (maks. 140 karakter)..."
+                            className="w-full bg-slate-950/70 border border-slate-800 focus:border-emerald-500/80 rounded-lg pl-8 pr-14 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none transition-colors"
+                          />
+                          <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-[10px] font-mono text-slate-400">
+                            {(alloc.description || '').length}/140
+                          </div>
+                        </div>
+                        {alloc.description && (alloc.description.startsWith('http://') || alloc.description.startsWith('https://')) && (
+                          <a
+                            href={alloc.description}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 border border-slate-700 rounded-lg flex items-center gap-1 text-[10px] shrink-0 font-medium transition-colors"
+                            title="Buka tautan di tab baru"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>Buka</span>
+                          </a>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -599,100 +797,6 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                   <span className="text-emerald-400 text-sm font-mono">
                     {formatRupiah(totalAllocations)}
                   </span>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TRANSFER SPECIFIC FORM */}
-          {type === 'TRANSFER' && (
-            <div className="space-y-4 pt-2 border-t border-slate-700">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Dari Rekening Kas/Bank Asal (Kredit) <span className="text-rose-400">*</span>
-                  </label>
-                  <select
-                    value={fromAccountId}
-                    onChange={(e) => setFromAccountId(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                    required
-                  >
-                    <option value="">-- Pilih Rekening Asal --</option>
-                    {cashBankAccounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.code} - {acc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Ke Rekening Kas/Bank Tujuan (Debit) <span className="text-rose-400">*</span>
-                  </label>
-                  <select
-                    value={toAccountId}
-                    onChange={(e) => setToAccountId(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                    required
-                  >
-                    <option value="">-- Pilih Rekening Tujuan --</option>
-                    {cashBankAccounts.map((acc) => (
-                      <option key={acc.id} value={acc.id}>
-                        {acc.code} - {acc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
-                  Nominal Transfer (Rp) <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={transferAmount || ''}
-                  onChange={(e) => setTransferAmount(parseFloat(e.target.value) || 0)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-900/60 border border-slate-700 rounded-lg">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Biaya Admin Bank (Opsional Rp)
-                  </label>
-                  <input
-                    type="number"
-                    placeholder="0"
-                    value={adminFeeAmount || ''}
-                    onChange={(e) => setAdminFeeAmount(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Akun Beban Admin Bank
-                  </label>
-                  <select
-                    value={adminFeeAccountId}
-                    onChange={(e) => setAdminFeeAccountId(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="">-- Pilih Akun Beban --</option>
-                    {accounts
-                      .filter((a) => a.category === 'BEBAN')
-                      .map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.code} - {acc.name}
-                        </option>
-                      ))}
-                  </select>
                 </div>
               </div>
             </div>
@@ -714,71 +818,94 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {journalLines.map((line) => (
                   <div
                     key={line.id}
-                    className="p-3 bg-slate-900/80 border border-slate-700/80 rounded-lg grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                    className="p-3 bg-slate-900/90 border border-slate-700/80 rounded-xl space-y-2 shadow-xs"
                   >
-                    <div className="sm:col-span-5">
-                      <select
-                        value={line.accountId}
-                        onChange={(e) =>
-                          updateJournalLineField(line.id, 'accountId', e.target.value)
-                        }
-                        className="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                        required
-                      >
-                        <option value="">-- Pilih Akun --</option>
-                        {allAccountsSorted.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.code} - {acc.name} ({acc.category})
-                          </option>
-                        ))}
-                      </select>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <div className="sm:col-span-5">
+                        <SearchableAccountSelect
+                          accounts={allAccountsSorted}
+                          value={line.accountId}
+                          onChange={(val) =>
+                            updateJournalLineField(line.id, 'accountId', val)
+                          }
+                          placeholder="-- Pilih / Cari Akun --"
+                          required
+                          size="sm"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <IndonesianNumericInput
+                          prefix="D: Rp"
+                          placeholder="0"
+                          value={line.debit}
+                          onChange={(val) =>
+                            updateJournalLineField(line.id, 'debit', val)
+                          }
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg pr-2.5 py-1.5 text-xs font-mono text-indigo-300 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <IndonesianNumericInput
+                          prefix="K: Rp"
+                          placeholder="0"
+                          value={line.credit}
+                          onChange={(val) =>
+                            updateJournalLineField(line.id, 'credit', val)
+                          }
+                          className="w-full bg-slate-800 border border-slate-700 rounded-lg pr-2.5 py-1.5 text-xs font-mono text-amber-300 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-1 text-right">
+                        <button
+                          type="button"
+                          onClick={() => removeJournalLine(line.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                          title="Hapus baris"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="sm:col-span-3">
-                      <input
-                        type="number"
-                        placeholder="Debit Rp"
-                        value={line.debit || ''}
-                        onChange={(e) =>
-                          updateJournalLineField(
-                            line.id,
-                            'debit',
-                            parseFloat(e.target.value) || 0
-                          )
-                        }
-                        className="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-indigo-300 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-3">
-                      <input
-                        type="number"
-                        placeholder="Kredit Rp"
-                        value={line.credit || ''}
-                        onChange={(e) =>
-                          updateJournalLineField(
-                            line.id,
-                            'credit',
-                            parseFloat(e.target.value) || 0
-                          )
-                        }
-                        className="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-amber-300 focus:outline-none focus:border-emerald-500"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-1 text-right">
-                      <button
-                        type="button"
-                        onClick={() => removeJournalLine(line.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-400 rounded transition-colors"
-                        title="Hapus baris"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    {/* Catatan / Memo / Link Nominal Baris Jurnal (Maks. 140 karakter) */}
+                    <div className="flex items-center gap-2 pt-1.5 border-t border-slate-800">
+                      <div className="relative flex-1">
+                        <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-slate-500">
+                          <Link2 className="w-3.5 h-3.5" />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={140}
+                          value={line.memo || ''}
+                          onChange={(e) =>
+                            updateJournalLineField(line.id, 'memo', e.target.value)
+                          }
+                          placeholder="Catatan / Memo / Link nominal baris jurnal ini (maks. 140 karakter)..."
+                          className="w-full bg-slate-950/70 border border-slate-800 focus:border-emerald-500/80 rounded-lg pl-8 pr-14 py-1 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none transition-colors"
+                        />
+                        <div className="absolute inset-y-0 right-0 pr-2.5 flex items-center pointer-events-none text-[10px] font-mono text-slate-400">
+                          {(line.memo || '').length}/140
+                        </div>
+                      </div>
+                      {line.memo && (line.memo.startsWith('http://') || line.memo.startsWith('https://')) && (
+                        <a
+                          href={line.memo}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-blue-400 hover:text-blue-300 border border-slate-700 rounded-lg flex items-center gap-1 text-[10px] shrink-0 font-medium transition-colors"
+                          title="Buka tautan di tab baru"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Buka</span>
+                        </a>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -847,14 +974,16 @@ export const TransactionFormModal: React.FC<TransactionFormModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={type === 'JURNAL_UMUM' && !isJournalBalanced}
+              disabled={(type === 'JURNAL_UMUM' && !isJournalBalanced) || isFormLocked}
               className={`px-5 py-2 text-xs font-bold rounded-lg transition-all shadow-md ${
-                type === 'JURNAL_UMUM' && !isJournalBalanced
+                (type === 'JURNAL_UMUM' && !isJournalBalanced) || isFormLocked
                   ? 'bg-slate-700 text-slate-400 border border-slate-600 cursor-not-allowed opacity-60'
                   : 'bg-emerald-600 hover:bg-emerald-500 text-white active:scale-95'
               }`}
               title={
-                type === 'JURNAL_UMUM' && !isJournalBalanced
+                isFormLocked
+                  ? 'Tidak dapat menyimpan: Periode transaksi terkunci oleh Tanggal Cut-Off Data.'
+                  : type === 'JURNAL_UMUM' && !isJournalBalanced
                   ? 'Tidak dapat menyimpan: Total Debit dan Total Kredit harus seimbang.'
                   : ''
               }

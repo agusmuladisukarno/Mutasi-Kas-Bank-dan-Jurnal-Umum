@@ -35,7 +35,7 @@ export const EquityStatement: React.FC<EquityStatementProps> = ({
             </h2>
           )}
           <h3 className="text-base font-bold text-white uppercase tracking-wider">
-            Laporan Perubahan Modal (Statement of Changes in Equity)
+            Laporan Perubahan Aset Neto (Perubahan Modal)
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
             {startDate || endDate

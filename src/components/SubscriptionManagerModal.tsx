@@ -37,6 +37,7 @@ import {
   Send,
 } from 'lucide-react';
 import { InvoicePrintModal } from './InvoicePrintModal';
+import { IndonesianNumericInput } from './common/IndonesianNumericInput';
 
 interface SubscriptionManagerModalProps {
   isOpen: boolean;
@@ -559,12 +560,11 @@ export const SubscriptionManagerModal: React.FC<SubscriptionManagerModalProps> =
 
                     <div>
                       <label className="block text-xs text-slate-400 font-semibold mb-1">Harga Tarik Per Bulan (Rp)</label>
-                      <input
-                        type="number"
-                        step={5000}
+                      <IndonesianNumericInput
+                        prefix="Rp"
                         value={invAmountPerMonth}
-                        onChange={(e) => setInvAmountPerMonth(Number(e.target.value))}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                        onChange={(val) => setInvAmountPerMonth(val)}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-xl pr-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
                       />
                     </div>
 

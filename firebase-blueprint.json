@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "DatabaseMeta": {
+      "title": "DatabaseMeta",
+      "description": "Metadata for an accounting database instance",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique database ID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Database business name"
+        },
+        "companyName": {
+          "type": "string",
+          "description": "Company / Organization name"
+        },
+        "description": {
+          "type": "string",
+          "description": "Short description of the database"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "User email or identifier of the database owner"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Owner display name"
+        },
+        "adminEmails": {
+          "type": "array",
+          "description": "List of user emails granted Administrator access"
+        },
+        "viewerEmails": {
+          "type": "array",
+          "description": "List of user emails granted Viewer (Penglihat) access"
+        },
+        "viewerRoles": {
+          "type": "object",
+          "description": "Mapping of viewer user email to designated role title"
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Soft deletion status in trash"
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when moved to trash"
+        },
+        "deletedByEmail": {
+          "type": "string",
+          "description": "Email of user who deleted the database"
+        },
+        "subscriptionActiveUntil": {
+          "type": "string",
+          "description": "Subscription expiry date"
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "EXPIRED", "TRIAL"],
+          "description": "Subscription status"
+        }
+      },
+      "required": ["id", "name", "companyName", "ownerId"]
+    },
+    "DatabaseAppData": {
+      "title": "DatabaseAppData",
+      "description": "Accounts, transactions, and collaborative comments for a database",
+      "type": "object",
+      "properties": {
+        "dbId": {
+          "type": "string",
+          "description": "Database ID"
+        },
+        "accounts": {
+          "type": "array",
+          "description": "Chart of accounts list"
+        },
+        "transactions": {
+          "type": "array",
+          "description": "Financial transactions list"
+        },
+        "transactionComments": {
+          "type": "array",
+          "description": "Evaluation notes on transactions"
+        },
+        "reportComments": {
+          "type": "array",
+          "description": "Evaluation notes on financial reports"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sync timestamp"
+        }
+      },
+      "required": ["dbId"]
+    }
+  },
+  "firestore": {
+    "/keuangan_databases/{databaseId}": {
+      "schema": {
+        "$ref": "#/entities/DatabaseMeta"
+      },
+      "description": "Collection of all created database instances"
+    },
+    "/keuangan_app_data/{databaseId}": {
+      "schema": {
+        "$ref": "#/entities/DatabaseAppData"
+      },
+      "description": "Data payload for each database instance"
+    }
+  }
+}

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Account, Transaction } from '../../types';
 import { formatRupiah, calculateBalanceSheet } from '../../utils/accounting';
-import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface BalanceSheetProps {
   accounts: Account[];
@@ -17,44 +16,24 @@ export const BalanceSheet: React.FC<BalanceSheetProps> = ({
   asOfDate,
 }) => {
   const {
-    assetAccounts,
+    currentAssetAccounts,
+    totalCurrentAssets,
+    fixedAssetAccounts,
+    totalFixedAssets,
     totalAssets,
-    liabilityAccounts,
+    currentLiabilityAccounts,
+    totalCurrentLiabilities,
+    longTermLiabilityAccounts,
+    totalLongTermLiabilities,
     totalLiabilities,
     equityAccounts,
     netProfit,
     endingEquity,
     totalLiabilitiesAndEquity,
-    isBalanced,
   } = calculateBalanceSheet(accounts, transactions, asOfDate);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Balance Verification Bar */}
-      <div
-        className={`p-4 border rounded-xl flex items-center justify-between text-xs font-bold ${
-          isBalanced
-            ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-            : 'bg-rose-950/40 border-rose-800 text-rose-300'
-        }`}
-      >
-        <div className="flex items-center gap-2">
-          {isBalanced ? (
-            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-          ) : (
-            <AlertCircle className="w-5 h-5 text-rose-400" />
-          )}
-          <div>
-            <span className="text-sm font-bold block">
-              Persamaan Akuntansi: ASET = KEWAJIBAN + EKUITAS ({isBalanced ? 'SEIMBANG' : 'BELUM SEIMBANG'})
-            </span>
-            <span className="text-[11px] font-normal text-slate-300">
-              Total Aset ({formatRupiah(totalAssets)}) = Total Kewajiban + Ekuitas ({formatRupiah(totalLiabilitiesAndEquity)})
-            </span>
-          </div>
-        </div>
-      </div>
-
       {/* Main Balance Sheet Container */}
       <div className="bg-slate-900 border border-slate-700/80 rounded-xl overflow-hidden text-slate-200">
         <div className="p-4 bg-slate-950 border-b border-slate-700 text-center">
@@ -64,7 +43,7 @@ export const BalanceSheet: React.FC<BalanceSheetProps> = ({
             </h2>
           )}
           <h3 className="text-base font-bold text-white uppercase tracking-wider">
-            Laporan Neraca Keuangan (Balance Sheet)
+            Laporan Posisi Keuangan (Neraca - Norma PSAK)
           </h3>
           <p className="text-xs text-slate-400 mt-0.5">
             Per Tanggal: {asOfDate || 'Saat Ini'}
@@ -73,81 +52,249 @@ export const BalanceSheet: React.FC<BalanceSheetProps> = ({
 
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
           {/* LEFT SIDE: ASET (HARTA) */}
-          <div className="space-y-4">
+          <div className="space-y-6">
             <div className="pb-2 border-b-2 border-emerald-500 font-bold text-sm text-emerald-400 uppercase flex items-center justify-between">
-              <span>ASET (HARTA)</span>
+              <span>AKTIVA (ASET)</span>
               <span>NOMINAL (RP)</span>
             </div>
 
-            <div className="divide-y divide-slate-800 space-y-1">
-              {assetAccounts.length === 0 ? (
-                <div className="py-2 text-xs text-slate-500 italic">Belum ada akun aset.</div>
-              ) : (
-                assetAccounts.map(({ account, amount, isNonNormal }) => (
-                  <div
-                    key={account.id}
-                    className="py-2 flex items-center justify-between text-xs hover:bg-slate-800/40 px-2 rounded"
-                  >
-                    <div>
-                      <span className="font-mono text-slate-400 mr-2">{account.code}</span>
-                      <span className="font-medium text-white">{account.name}</span>
-                      {isNonNormal && (
-                        <span className="ml-1.5 text-[10px] text-rose-400 font-mono">(Saldo K)</span>
-                      )}
-                    </div>
-                    <span
-                      className={`font-mono font-semibold ${
-                        amount < 0 ? 'text-rose-400' : 'text-slate-200'
-                      }`}
-                    >
-                      {formatRupiah(amount)}
-                    </span>
-                  </div>
-                ))
-              )}
+            {/* 1. ASET LANCAR */}
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-emerald-300 uppercase tracking-wider bg-slate-800/60 px-2.5 py-1.5 rounded flex justify-between">
+                <span>1. ASET LANCAR</span>
+                <span className="font-mono">{formatRupiah(totalCurrentAssets)}</span>
+              </div>
+              <div className="divide-y divide-slate-800/60 pl-1 space-y-0.5">
+                {currentAssetAccounts.length === 0 ? (
+                  <div className="py-2 text-xs text-slate-500 italic">Belum ada akun aset lancar.</div>
+                ) : (
+                  currentAssetAccounts.map(({ account, amount, isNonNormal }) => {
+                    const isHeader = !!account.isHeader;
+                    const isChild = !!account.parentCode;
+
+                    return (
+                      <div
+                        key={account.id}
+                        className={`py-1.5 flex items-center justify-between text-xs rounded transition-colors ${
+                          isHeader
+                            ? 'bg-emerald-950/30 border-l-2 border-emerald-500 px-2 font-bold my-1 text-emerald-300'
+                            : isChild
+                            ? 'pl-5 pr-2 hover:bg-slate-800/40 text-slate-200'
+                            : 'px-2 hover:bg-slate-800/40 text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 truncate pr-2">
+                          {isChild && <span className="text-slate-500 text-[10px] font-mono select-none">↳</span>}
+                          <span className={`font-mono ${isHeader ? 'text-emerald-400 font-bold' : 'text-slate-400'}`}>
+                            {account.code}
+                          </span>
+                          <span className={`truncate ${isHeader ? 'font-bold text-white' : 'font-medium text-slate-200'}`}>
+                            {account.name}
+                          </span>
+                          {isHeader && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-900/60 text-emerald-300 border border-emerald-700/50 uppercase">
+                              Induk
+                            </span>
+                          )}
+                          {isNonNormal && (
+                            <span className="text-[10px] text-rose-400 font-mono">(Saldo K)</span>
+                          )}
+                        </div>
+                        <span
+                          className={`font-mono font-semibold shrink-0 ${
+                            isHeader
+                              ? 'text-emerald-400 font-bold'
+                              : amount < 0
+                              ? 'text-rose-400'
+                              : 'text-slate-200'
+                          }`}
+                        >
+                          {formatRupiah(amount)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
 
-            <div className="pt-3 border-t-2 border-slate-700 flex items-center justify-between text-sm font-extrabold text-white bg-emerald-950/40 p-3 rounded-lg border border-emerald-800/60">
-              <span>TOTAL ASET</span>
-              <span className="font-mono text-emerald-400">{formatRupiah(totalAssets)}</span>
+            {/* 2. ASET TETAP & TIDAK LANCAR */}
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-teal-300 uppercase tracking-wider bg-slate-800/60 px-2.5 py-1.5 rounded flex justify-between">
+                <span>2. ASET TETAP &amp; TIDAK LANCAR</span>
+                <span className="font-mono">{formatRupiah(totalFixedAssets)}</span>
+              </div>
+              <div className="divide-y divide-slate-800/60 pl-1 space-y-0.5">
+                {fixedAssetAccounts.length === 0 ? (
+                  <div className="py-2 text-xs text-slate-500 italic">Belum ada akun aset tetap.</div>
+                ) : (
+                  fixedAssetAccounts.map(({ account, amount, isNonNormal }) => {
+                    const isHeader = !!account.isHeader;
+                    const isChild = !!account.parentCode;
+
+                    return (
+                      <div
+                        key={account.id}
+                        className={`py-1.5 flex items-center justify-between text-xs rounded transition-colors ${
+                          isHeader
+                            ? 'bg-teal-950/30 border-l-2 border-teal-500 px-2 font-bold my-1 text-teal-300'
+                            : isChild
+                            ? 'pl-5 pr-2 hover:bg-slate-800/40 text-slate-200'
+                            : 'px-2 hover:bg-slate-800/40 text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 truncate pr-2">
+                          {isChild && <span className="text-slate-500 text-[10px] font-mono select-none">↳</span>}
+                          <span className={`font-mono ${isHeader ? 'text-teal-400 font-bold' : 'text-slate-400'}`}>
+                            {account.code}
+                          </span>
+                          <span className={`truncate ${isHeader ? 'font-bold text-white' : 'font-medium text-slate-200'}`}>
+                            {account.name}
+                          </span>
+                          {isHeader && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-teal-900/60 text-teal-300 border border-teal-700/50 uppercase">
+                              Induk
+                            </span>
+                          )}
+                          {isNonNormal && (
+                            <span className="text-[10px] text-rose-400 font-mono">(Akumulasi / Min)</span>
+                          )}
+                        </div>
+                        <span
+                          className={`font-mono font-semibold shrink-0 ${
+                            isHeader
+                              ? 'text-teal-400 font-bold'
+                              : amount < 0
+                              ? 'text-rose-400'
+                              : 'text-slate-200'
+                          }`}
+                        >
+                          {formatRupiah(amount)}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t-2 border-slate-700 flex items-center justify-between text-sm font-extrabold text-white bg-emerald-950/40 p-3 rounded-lg border border-emerald-800/60 shadow">
+              <span>TOTAL ASET (AKTIVA)</span>
+              <span className="font-mono text-emerald-400 text-base">{formatRupiah(totalAssets)}</span>
             </div>
           </div>
 
           {/* RIGHT SIDE: KEWAJIBAN & EKUITAS */}
           <div className="space-y-6">
             {/* KEWAJIBAN */}
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div className="pb-2 border-b-2 border-amber-500 font-bold text-sm text-amber-400 uppercase flex items-center justify-between">
-                <span>KEWAJIBAN (UTANG)</span>
+                <span>PASSIVA: KEWAJIBAN (UTANG)</span>
                 <span>NOMINAL (RP)</span>
               </div>
 
-              <div className="divide-y divide-slate-800">
-                {liabilityAccounts.length === 0 ? (
-                  <div className="py-2 text-xs text-slate-500 italic">Belum ada utang.</div>
-                ) : (
-                  liabilityAccounts.map(({ account, amount, isNonNormal }) => (
-                    <div
-                      key={account.id}
-                      className="py-2 flex items-center justify-between text-xs hover:bg-slate-800/40 px-2 rounded"
-                    >
-                      <div>
-                        <span className="font-mono text-slate-400 mr-2">{account.code}</span>
-                        <span className="font-medium text-white">{account.name}</span>
-                        {isNonNormal && (
-                          <span className="ml-1.5 text-[10px] text-rose-400 font-mono">(Saldo D)</span>
-                        )}
-                      </div>
-                      <span
-                        className={`font-mono font-semibold ${
-                          amount < 0 ? 'text-rose-400' : 'text-slate-200'
-                        }`}
-                      >
-                        {formatRupiah(amount)}
-                      </span>
-                    </div>
-                  ))
-                )}
+              {/* 3. UTANG LANCAR */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-amber-300 uppercase tracking-wider bg-slate-800/60 px-2.5 py-1.5 rounded flex justify-between">
+                  <span>3. UTANG LANCAR (JK. PENDEK)</span>
+                  <span className="font-mono">{formatRupiah(totalCurrentLiabilities)}</span>
+                </div>
+                <div className="divide-y divide-slate-800/60 pl-1 space-y-0.5">
+                  {currentLiabilityAccounts.length === 0 ? (
+                    <div className="py-2 text-xs text-slate-500 italic">Belum ada utang lancar.</div>
+                  ) : (
+                    currentLiabilityAccounts.map(({ account, amount, isNonNormal }) => {
+                      const isHeader = !!account.isHeader;
+                      const isChild = !!account.parentCode;
+
+                      return (
+                        <div
+                          key={account.id}
+                          className={`py-1.5 flex items-center justify-between text-xs rounded transition-colors ${
+                            isHeader
+                              ? 'bg-amber-950/30 border-l-2 border-amber-500 px-2 font-bold my-1 text-amber-300'
+                              : isChild
+                              ? 'pl-5 pr-2 hover:bg-slate-800/40 text-slate-200'
+                              : 'px-2 hover:bg-slate-800/40 text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 truncate pr-2">
+                            {isChild && <span className="text-slate-500 text-[10px] font-mono select-none">↳</span>}
+                            <span className={`font-mono ${isHeader ? 'text-amber-400 font-bold' : 'text-slate-400'}`}>
+                              {account.code}
+                            </span>
+                            <span className={`truncate ${isHeader ? 'font-bold text-white' : 'font-medium text-slate-200'}`}>
+                              {account.name}
+                            </span>
+                            {isHeader && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-900/60 text-amber-300 border border-amber-700/50 uppercase">
+                                Induk
+                              </span>
+                            )}
+                            {isNonNormal && (
+                              <span className="text-[10px] text-rose-400 font-mono">(Saldo D)</span>
+                            )}
+                          </div>
+                          <span className={`font-mono font-semibold shrink-0 ${isHeader ? 'text-amber-400 font-bold' : 'text-slate-200'}`}>
+                            {formatRupiah(amount)}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* 4. UTANG JANGKA PANJANG */}
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-orange-300 uppercase tracking-wider bg-slate-800/60 px-2.5 py-1.5 rounded flex justify-between">
+                  <span>4. UTANG JANGKA PANJANG</span>
+                  <span className="font-mono">{formatRupiah(totalLongTermLiabilities)}</span>
+                </div>
+                <div className="divide-y divide-slate-800/60 pl-1 space-y-0.5">
+                  {longTermLiabilityAccounts.length === 0 ? (
+                    <div className="py-2 text-xs text-slate-500 italic">Belum ada utang jangka panjang.</div>
+                  ) : (
+                    longTermLiabilityAccounts.map(({ account, amount, isNonNormal }) => {
+                      const isHeader = !!account.isHeader;
+                      const isChild = !!account.parentCode;
+
+                      return (
+                        <div
+                          key={account.id}
+                          className={`py-1.5 flex items-center justify-between text-xs rounded transition-colors ${
+                            isHeader
+                              ? 'bg-orange-950/30 border-l-2 border-orange-500 px-2 font-bold my-1 text-orange-300'
+                              : isChild
+                              ? 'pl-5 pr-2 hover:bg-slate-800/40 text-slate-200'
+                              : 'px-2 hover:bg-slate-800/40 text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 truncate pr-2">
+                            {isChild && <span className="text-slate-500 text-[10px] font-mono select-none">↳</span>}
+                            <span className={`font-mono ${isHeader ? 'text-orange-400 font-bold' : 'text-slate-400'}`}>
+                              {account.code}
+                            </span>
+                            <span className={`truncate ${isHeader ? 'font-bold text-white' : 'font-medium text-slate-200'}`}>
+                              {account.name}
+                            </span>
+                            {isHeader && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-orange-900/60 text-orange-300 border border-orange-700/50 uppercase">
+                                Induk
+                              </span>
+                            )}
+                            {isNonNormal && (
+                              <span className="text-[10px] text-rose-400 font-mono">(Saldo D)</span>
+                            )}
+                          </div>
+                          <span className={`font-mono font-semibold shrink-0 ${isHeader ? 'text-orange-400 font-bold' : 'text-slate-200'}`}>
+                            {formatRupiah(amount)}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
               <div className="pt-2 border-t border-slate-700 flex items-center justify-between text-xs font-bold text-slate-300 bg-slate-800/40 p-2.5 rounded">
@@ -159,33 +306,58 @@ export const BalanceSheet: React.FC<BalanceSheetProps> = ({
             {/* EKUITAS */}
             <div className="space-y-3">
               <div className="pb-2 border-b-2 border-indigo-500 font-bold text-sm text-indigo-400 uppercase flex items-center justify-between">
-                <span>EKUITAS (MODAL)</span>
+                <span>5. EKUITAS (MODAL)</span>
                 <span>NOMINAL (RP)</span>
               </div>
 
               <div className="divide-y divide-slate-800 space-y-1">
                 {/* Regular Equity Accounts */}
-                {equityAccounts.map(({ account, amount, isNonNormal }) => (
-                  <div
-                    key={account.id}
-                    className="py-2 flex items-center justify-between text-xs hover:bg-slate-800/40 px-2 rounded"
-                  >
-                    <div>
-                      <span className="font-mono text-slate-400 mr-2">{account.code}</span>
-                      <span className="font-medium text-white">{account.name}</span>
-                      {isNonNormal && (
-                        <span className="ml-1.5 text-[10px] text-rose-400 font-mono">(Pengurang)</span>
-                      )}
-                    </div>
-                    <span
-                      className={`font-mono font-semibold ${
-                        amount < 0 ? 'text-rose-400' : 'text-slate-200'
+                {equityAccounts.map(({ account, amount, isNonNormal }) => {
+                  const isHeader = !!account.isHeader;
+                  const isChild = !!account.parentCode;
+
+                  return (
+                    <div
+                      key={account.id}
+                      className={`py-2 flex items-center justify-between text-xs rounded transition-colors ${
+                        isHeader
+                          ? 'bg-indigo-950/30 border-l-2 border-indigo-500 px-2 font-bold my-1 text-indigo-300'
+                          : isChild
+                          ? 'pl-5 pr-2 hover:bg-slate-800/40 text-slate-200'
+                          : 'px-2 hover:bg-slate-800/40 text-slate-200'
                       }`}
                     >
-                      {formatRupiah(amount)}
-                    </span>
-                  </div>
-                ))}
+                      <div className="flex items-center gap-1.5 truncate pr-2">
+                        {isChild && <span className="text-slate-500 text-[10px] font-mono select-none">↳</span>}
+                        <span className={`font-mono ${isHeader ? 'text-indigo-400 font-bold' : 'text-slate-400'}`}>
+                          {account.code}
+                        </span>
+                        <span className={`truncate ${isHeader ? 'font-bold text-white' : 'font-medium text-slate-200'}`}>
+                          {account.name}
+                        </span>
+                        {isHeader && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-900/60 text-indigo-300 border border-indigo-700/50 uppercase">
+                            Induk
+                          </span>
+                        )}
+                        {isNonNormal && (
+                          <span className="text-[10px] text-rose-400 font-mono">(Pengurang)</span>
+                        )}
+                      </div>
+                      <span
+                        className={`font-mono font-semibold shrink-0 ${
+                          isHeader
+                            ? 'text-indigo-400 font-bold'
+                            : amount < 0
+                            ? 'text-rose-400'
+                            : 'text-slate-200'
+                        }`}
+                      >
+                        {formatRupiah(amount)}
+                      </span>
+                    </div>
+                  );
+                })}
 
                 {/* Laba / Rugi Berjalan Line Item */}
                 <div className="py-2 flex items-center justify-between text-xs hover:bg-slate-800/40 px-2 rounded bg-indigo-950/20">
@@ -206,15 +378,15 @@ export const BalanceSheet: React.FC<BalanceSheetProps> = ({
               </div>
 
               <div className="pt-2 border-t border-slate-700 flex items-center justify-between text-xs font-bold text-slate-300 bg-slate-800/40 p-2.5 rounded">
-                <span>TOTAL EKUITAS</span>
+                <span>TOTAL EKUITAS (MODAL AKHIR)</span>
                 <span className="font-mono text-indigo-300">{formatRupiah(endingEquity)}</span>
               </div>
             </div>
 
             {/* TOTAL KEWAJIBAN + EKUITAS */}
-            <div className="pt-3 border-t-2 border-slate-700 flex items-center justify-between text-sm font-extrabold text-white bg-indigo-950/40 p-3 rounded-lg border border-indigo-800/60">
-              <span>TOTAL KEWAJIBAN & EKUITAS</span>
-              <span className="font-mono text-indigo-400">
+            <div className="pt-3 border-t-2 border-slate-700 flex items-center justify-between text-sm font-extrabold text-white bg-indigo-950/40 p-3 rounded-lg border border-indigo-800/60 shadow">
+              <span>TOTAL KEWAJIBAN &amp; EKUITAS (PASSIVA)</span>
+              <span className="font-mono text-indigo-400 text-base">
                 {formatRupiah(totalLiabilitiesAndEquity)}
               </span>
             </div>
@@ -224,3 +396,4 @@ export const BalanceSheet: React.FC<BalanceSheetProps> = ({
     </div>
   );
 };
+

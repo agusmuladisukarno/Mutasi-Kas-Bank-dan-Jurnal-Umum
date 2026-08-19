@@ -1,32 +1,41 @@
 import React from 'react';
-import { BookOpen, X, CheckCircle2, Building2 } from 'lucide-react';
+import { BookOpen, X, CheckCircle2, Link2, ExternalLink } from 'lucide-react';
 import { Account, Transaction } from '../types';
 import { formatRupiah, getPostedJournal } from '../utils/accounting';
 
 interface JournalModalProps {
   transaction: Transaction | null;
   onClose: () => void;
-  accounts: Account[];
+  accounts?: Account[];
 }
 
 export const JournalModal: React.FC<JournalModalProps> = ({
   transaction,
   onClose,
-  accounts,
+  accounts = [],
 }) => {
   if (!transaction) return null;
 
   const journal = getPostedJournal(transaction);
   const accountMap = new Map<string, Account>();
-  accounts.forEach((acc) => accountMap.set(acc.id, acc));
+  (accounts || []).forEach((acc) => accountMap.set(acc.id, acc));
 
   let totalDebit = 0;
   let totalCredit = 0;
 
-  journal.lines.forEach((line) => {
-    totalDebit += line.debit;
-    totalCredit += line.credit;
+  (journal?.lines || []).forEach((line) => {
+    totalDebit += Number(line.debit) || 0;
+    totalCredit += Number(line.credit) || 0;
   });
+
+  const isUrl = (text: string) => {
+    return text.startsWith('http://') || text.startsWith('https://') || text.startsWith('www.');
+  };
+
+  const getUrl = (text: string) => {
+    if (text.startsWith('http://') || text.startsWith('https://')) return text;
+    return `https://${text}`;
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -106,8 +115,22 @@ export const JournalModal: React.FC<JournalModalProps> = ({
                           {acc ? acc.name : 'Akun Tidak Ditemukan'}
                         </div>
                         {line.memo && line.memo !== transaction.description && (
-                          <div className="text-[10px] text-slate-400 font-normal pl-2">
-                            Catatan: {line.memo}
+                          <div className="text-[11px] text-slate-300 font-normal pl-2 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                            <span className="text-slate-400 font-medium">Catatan:</span>
+                            {isUrl(line.memo) ? (
+                              <a
+                                href={getUrl(line.memo)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-400 hover:text-blue-300 underline inline-flex items-center gap-1 font-mono text-[10px] bg-slate-900/60 px-1.5 py-0.5 rounded border border-blue-900/50"
+                              >
+                                <Link2 className="w-3 h-3" />
+                                <span className="truncate max-w-[200px]">{line.memo}</span>
+                                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                              </a>
+                            ) : (
+                              <span className="text-slate-300">{line.memo}</span>
+                            )}
                           </div>
                         )}
                       </td>

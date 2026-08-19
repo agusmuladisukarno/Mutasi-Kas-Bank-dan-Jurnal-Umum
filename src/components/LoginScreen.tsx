@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Building2, ShieldCheck, Database, FileSpreadsheet, Lock, AlertCircle } from 'lucide-react';
-import { auth, googleProvider, signInWithPopup } from '../lib/firebase';
+import React, { useState, useEffect } from 'react';
+import { AlertCircle } from 'lucide-react';
+import { auth, googleProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from '../lib/firebase';
 import { setCurrentUserAuth } from '../utils/storage';
 
 interface LoginScreenProps {
@@ -11,20 +11,50 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Process redirect result when returning from Google OAuth on mobile
+  useEffect(() => {
+    const checkRedirect = async () => {
+      try {
+        const result = await getRedirectResult(auth);
+        if (result?.user) {
+          const user = result.user;
+          setCurrentUserAuth(user.email, user.displayName, user.uid);
+          onLoginSuccess();
+        }
+      } catch (error: any) {
+        console.error('Google Redirect SSO Error:', error);
+        setErrorMsg(error?.message || 'Gagal masuk dengan Google Redirect. Silakan coba lagi.');
+      }
+    };
+    checkRedirect();
+  }, [onLoginSuccess]);
+
   const handleGoogleLogin = async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
+      // First try popup
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
       setCurrentUserAuth(user.email, user.displayName, user.uid);
       onLoginSuccess();
     } catch (error: any) {
-      console.error('Google SSO Error:', error);
-      if (error?.code === 'auth/popup-closed-by-user') {
-        setErrorMsg('Jendela login ditutup sebelum selesai. Silakan coba lagi.');
-      } else if (error?.code === 'auth/popup-blocked') {
-        setErrorMsg('Jendela pop-up diblokir oleh browser. Harap izinkan pop-up untuk situs ini.');
+      console.error('Google SSO Popup Error:', error);
+      
+      // On mobile browsers or popup blocker errors, fallback to redirect
+      if (
+        error?.code === 'auth/popup-closed-by-user' ||
+        error?.code === 'auth/popup-blocked' ||
+        error?.code === 'auth/cancelled-popup-request' ||
+        /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return; // Browser will redirect
+        } catch (redirectErr: any) {
+          console.error('Google Redirect fallback error:', redirectErr);
+          setErrorMsg('Gagal mengalihkan ke Google Login. Silakan periksa pengaturan browser Anda.');
+        }
       } else {
         setErrorMsg(
           error?.message || 'Gagal masuk dengan Google. Silakan periksa koneksi internet Anda.'
@@ -52,17 +82,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           </h1>
           <p className="text-xs text-slate-400 mt-1">
             Aplikasi Double Pembukuan Sederhana
-          </p>
-        </div>
-
-        {/* Protection Banner */}
-        <div className="bg-slate-800/80 border border-slate-700/80 rounded-xl p-4 mb-6 text-left">
-          <div className="flex items-center gap-2 text-red-400 font-semibold text-xs mb-1">
-            <Lock className="w-4 h-4 shrink-0" />
-            <span>Akses Terproteksi (SSO Google)</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Pengguna baru atau terdaftar wajib masuk menggunakan <strong>Google Single Sign-On (SSO)</strong> untuk mengakses ruang kerja & database pembukuan.
           </p>
         </div>
 
@@ -112,25 +131,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           )}
         </button>
 
-        {/* Feature Highlights */}
-        <div className="mt-8 pt-6 border-t border-slate-800 space-y-3 text-left">
-          <div className="flex items-center gap-2.5 text-xs text-slate-400">
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>Keamanan data dengan Enkripsi SSL & Firebase Cloud</span>
-          </div>
-          <div className="flex items-center gap-2.5 text-xs text-slate-400">
-            <Database className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>Isolasi database multi-tenant otomatis per akun</span>
-          </div>
-          <div className="flex items-center gap-2.5 text-xs text-slate-400">
-            <FileSpreadsheet className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Laporan Neraca, Laba Rugi, Buku Besar & Ekspor Excel/PDF</span>
-          </div>
-        </div>
-
         {/* Footer info */}
         <div className="mt-8 text-center text-[11px] text-slate-500">
-          Sistem Pembukuan © {new Date().getFullYear()} • Terhubung ke Cloud Live
+          Blabara Rajju Lestari PT. @2026
         </div>
       </div>
     </div>

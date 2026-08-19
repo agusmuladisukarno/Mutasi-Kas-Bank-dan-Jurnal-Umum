@@ -74,14 +74,6 @@ export const CoaListReport: React.FC<CoaListReportProps> = ({
     }
   });
 
-  const categoryStats = {
-    ASET: accounts.filter((a) => a.category === 'ASET').length,
-    KEWAJIBAN: accounts.filter((a) => a.category === 'KEWAJIBAN').length,
-    EKUITAS: accounts.filter((a) => a.category === 'EKUITAS').length,
-    PENDAPATAN: accounts.filter((a) => a.category === 'PENDAPATAN').length,
-    BEBAN: accounts.filter((a) => a.category === 'BEBAN').length,
-  };
-
   const getCategoryBadgeClass = (cat: AccountCategory) => {
     switch (cat) {
       case 'ASET':
@@ -101,40 +93,8 @@ export const CoaListReport: React.FC<CoaListReportProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Filter & Summary Controls (Screen only) */}
+      {/* Top Filter Controls (Screen only) */}
       <div className="print:hidden space-y-4">
-        {/* Category Stats Overview */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {(
-            [
-              { cat: 'ASET', name: '1. Aset' },
-              { cat: 'KEWAJIBAN', name: '2. Kewajiban' },
-              { cat: 'EKUITAS', name: '3. Ekuitas' },
-              { cat: 'PENDAPATAN', name: '4. Pendapatan' },
-              { cat: 'BEBAN', name: '5. Beban' },
-            ] as const
-          ).map(({ cat, name }) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(selectedCategory === cat ? 'ALL' : cat)}
-              className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                selectedCategory === cat
-                  ? 'bg-slate-800 border-emerald-500 ring-2 ring-emerald-500/20'
-                  : 'bg-slate-900/80 border-slate-700/80 hover:border-slate-600'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {name}
-                </span>
-                <span className="text-xs font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-slate-800">
-                  {categoryStats[cat]} Akun
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
-
         {/* Filter Toolbar */}
         <div className="p-4 bg-slate-900 border border-slate-700/80 rounded-xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           {/* Search Box */}
@@ -246,11 +206,30 @@ export const CoaListReport: React.FC<CoaListReportProps> = ({
                       className="hover:bg-slate-800/50 transition-colors"
                     >
                       <td className="py-3 px-4 font-mono font-bold text-emerald-400 whitespace-nowrap">
-                        {acc.code}
+                        <div className="flex items-center gap-1.5">
+                          {acc.parentCode && (
+                            <span className="text-slate-500 font-normal select-none">↳</span>
+                          )}
+                          <span>{acc.code}</span>
+                        </div>
                       </td>
 
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-white">{acc.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className={`font-semibold ${acc.isHeader ? 'text-emerald-300 font-bold' : 'text-white'}`}>
+                            {acc.name}
+                          </span>
+                          {acc.isHeader && (
+                            <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-semibold uppercase">
+                              Header (Induk)
+                            </span>
+                          )}
+                        </div>
+                        {acc.parentCode && (
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            Sub dari: {acc.parentCode}
+                          </div>
+                        )}
                         {acc.description && (
                           <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
                             {acc.description}

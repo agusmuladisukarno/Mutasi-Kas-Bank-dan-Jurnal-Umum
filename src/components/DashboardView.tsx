@@ -16,7 +16,7 @@ import {
   Database,
   Building2,
   Settings,
-  Server,
+  BrickWall,
   Layers,
   ChevronDown,
 } from 'lucide-react';
@@ -27,6 +27,12 @@ import {
   calculateIncomeStatement,
   getPostedJournal,
 } from '../utils/accounting';
+import {
+  getCurrentUserEmail,
+  canUserEditDatabaseContent,
+  isTransactionLockedByCutOff,
+} from '../utils/storage';
+import { Lock } from 'lucide-react';
 
 interface DashboardViewProps {
   accounts: Account[];
@@ -41,8 +47,8 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
-  accounts,
-  transactions,
+  accounts = [],
+  transactions = [],
   activeDatabase,
   allDatabases = [],
   onOpenDatabaseManager,
@@ -54,10 +60,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const balanceMap = calculateAccountBalances(accounts, transactions);
 
   // Filter Cash & Bank accounts
-  const cashBankAccounts = accounts.filter((acc) => acc.isCashBank);
+  const cashBankAccounts = (accounts || []).filter((acc) => acc.isCashBank);
   let totalCashBankBalance = 0;
 
-  cashBankAccounts.forEach((acc) => {
+  (cashBankAccounts || []).forEach((acc) => {
     const bal = balanceMap.get(acc.id);
     if (bal) {
       totalCashBankBalance += bal.endingBalance;
@@ -74,36 +80,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Multi-Database Context & Switcher */}
+      {/* Top Banner: Laman Dinding Informasi */}
       <div className="bg-gradient-to-r from-red-700 via-blue-900 to-red-800 border border-blue-900 rounded-2xl p-5 text-white shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="p-3 bg-white/20 text-white border border-white/30 rounded-xl shrink-0 shadow-inner backdrop-blur-sm">
-            <Server className="w-6 h-6" />
+            <BrickWall className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-bold tracking-wider text-white bg-red-600/90 px-2.5 py-0.5 rounded-full border border-red-400 uppercase">
-                DATABASE AKTIF
-              </span>
-              <span className="text-xs text-blue-100">
-                • {allDatabases.length} Database Terdaftar
-              </span>
-            </div>
-            <h2 className="text-xl font-extrabold text-white mt-1 flex items-center gap-2">
-              <span>{activeDatabase?.name || 'Database Utama'}</span>
-              <span className="text-sm font-normal text-blue-200">
-                ({activeDatabase?.companyName || 'Perusahaan'})
-              </span>
+            <h2 className="text-xl font-extrabold text-white">
+              <span>Laman Dinding Informasi</span>
             </h2>
-            <p className="text-xs text-blue-100 mt-0.5">
-              {activeDatabase?.description || 'Pembukuan terisolasi dan independen'}
-            </p>
           </div>
         </div>
 
-        {/* Database Switcher & Manager Triggers */}
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
-          {allDatabases.length > 1 && (
+        {/* Database Switcher */}
+        {allDatabases.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-end">
             <div className="relative">
               <select
                 value={activeDatabase?.id || ''}
@@ -123,16 +115,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-blue-200 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
-          )}
-
-          <button
-            onClick={onOpenDatabaseManager}
-            className="flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl transition-all shadow-md active:scale-95 cursor-pointer border border-red-400/30"
-          >
-            <Layers className="w-4 h-4" />
-            <span>Kelola Multi-Database</span>
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Metrics Row */}
@@ -325,10 +309,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         trx.journalLines?.reduce((sum, l) => sum + l.debit, 0) || 0;
                     }
 
+                    const isTrxLocked = isTransactionLockedByCutOff(trx.date, activeDatabase);
                     return (
-                      <tr key={trx.id} className="hover:bg-slate-50 transition-colors">
+                      <tr
+                        key={trx.id}
+                        className={`hover:bg-slate-50 transition-colors ${
+                          isTrxLocked ? 'bg-amber-50/20' : ''
+                        }`}
+                      >
                         <td className="py-3 px-3">
-                          <div className="font-semibold text-slate-900">{trx.date}</div>
+                          <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                            <span>{trx.date}</span>
+                            {isTrxLocked && (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.2 text-[9px] font-bold bg-amber-100 text-amber-900 border border-amber-300 rounded shadow-xs"
+                                title={`Terkunci oleh Tanggal Cut-Off (≤ ${activeDatabase?.cutOffDate})`}
+                              >
+                                <Lock className="w-2.5 h-2.5 text-amber-700" />
+                                <span>Cut-off</span>
+                              </span>
+                            )}
+                          </div>
                           <div className="text-[10px] font-mono text-slate-500">
                             {trx.transactionNo}
                           </div>
@@ -387,42 +388,56 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Action Shortcuts & Laporan Links (1 col) */}
         <div className="space-y-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5 text-slate-800 shadow-sm">
-            <h3 className="text-xs font-bold text-slate-500 mb-3 uppercase tracking-wider">
-              Input Transaksi Cepat
+            <h3 className="text-xs font-bold text-slate-500 mb-3 uppercase tracking-wider flex items-center justify-between">
+              <span>Input Transaksi Cepat</span>
+              {!canUserEditDatabaseContent(activeDatabase, getCurrentUserEmail()) && (
+                <span className="text-[10px] text-slate-400 font-normal lowercase">mode hanya-lihat</span>
+              )}
             </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => onOpenForm('KAS_MASUK')}
-                className="flex flex-col items-center justify-center p-3 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-all text-blue-800 group cursor-pointer"
-              >
-                <PlusCircle className="w-6 h-6 mb-1 text-blue-600 group-hover:scale-110 transition-transform" />
-                <span className="text-xs font-bold">Kas Masuk</span>
-              </button>
+            {canUserEditDatabaseContent(activeDatabase, getCurrentUserEmail()) ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => onOpenForm('KAS_MASUK')}
+                  className="flex flex-col items-center justify-center p-3 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl transition-all text-blue-800 group cursor-pointer"
+                >
+                  <PlusCircle className="w-6 h-6 mb-1 text-blue-600 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-bold">Kas Masuk</span>
+                </button>
 
-              <button
-                onClick={() => onOpenForm('KAS_KELUAR')}
-                className="flex flex-col items-center justify-center p-3 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-all text-red-800 group cursor-pointer"
-              >
-                <MinusCircle className="w-6 h-6 mb-1 text-red-600 group-hover:scale-110 transition-transform" />
-                <span className="text-xs font-bold">Kas Keluar</span>
-              </button>
+                <button
+                  onClick={() => onOpenForm('KAS_KELUAR')}
+                  className="flex flex-col items-center justify-center p-3 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-all text-red-800 group cursor-pointer"
+                >
+                  <MinusCircle className="w-6 h-6 mb-1 text-red-600 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-bold">Kas Keluar</span>
+                </button>
 
-              <button
-                onClick={() => onOpenForm('TRANSFER')}
-                className="flex flex-col items-center justify-center p-3 bg-blue-900 hover:bg-blue-950 text-white rounded-xl transition-all group cursor-pointer"
-              >
-                <ArrowLeftRight className="w-6 h-6 mb-1 text-blue-200 group-hover:scale-110 transition-transform" />
-                <span className="text-xs font-bold">Transfer</span>
-              </button>
+                <button
+                  onClick={() => onOpenForm('TRANSFER')}
+                  className="flex flex-col items-center justify-center p-3 bg-blue-900 hover:bg-blue-950 text-white rounded-xl transition-all group cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-6 h-6 mb-1 text-blue-200 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-bold">Transfer</span>
+                </button>
 
-              <button
-                onClick={() => onOpenForm('JURNAL_UMUM')}
-                className="flex flex-col items-center justify-center p-3 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-all text-amber-800 group cursor-pointer"
-              >
-                <BookOpen className="w-6 h-6 mb-1 text-amber-600 group-hover:scale-110 transition-transform" />
-                <span className="text-xs font-bold">Jurnal Umum</span>
-              </button>
-            </div>
+                <button
+                  onClick={() => onOpenForm('JURNAL_UMUM')}
+                  className="flex flex-col items-center justify-center p-3 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-xl transition-all text-amber-800 group cursor-pointer"
+                >
+                  <BookOpen className="w-6 h-6 mb-1 text-amber-600 group-hover:scale-110 transition-transform" />
+                  <span className="text-xs font-bold">Jurnal Umum</span>
+                </button>
+              </div>
+            ) : (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center">
+                <p className="text-xs text-slate-600 font-medium">
+                  Akses Anda adalah <span className="font-bold text-emerald-600">Penglihat (Viewer)</span>.
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Anda dapat meninjau saldo, riwayat pembukuan, serta memberi komentar/catatan evaluasi pada transaksi dan laporan keuangan.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5 text-slate-800 shadow-sm">
@@ -434,35 +449,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onClick={() => onNavigateTab('reports', 'buku-besar')}
                 className="w-full flex items-center justify-between p-2.5 bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg text-xs text-slate-800 transition-colors cursor-pointer"
               >
-                <span className="font-semibold">1. Buku Besar (General Ledger)</span>
+                <span className="font-semibold">Buku Besar (General Ledger)</span>
                 <ArrowUpRight className="w-4 h-4 text-red-600" />
               </button>
               <button
                 onClick={() => onNavigateTab('reports', 'trial-balance')}
                 className="w-full flex items-center justify-between p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg text-xs text-slate-800 transition-colors cursor-pointer"
               >
-                <span className="font-semibold">2. Neraca Saldo (Trial Balance)</span>
+                <span className="font-semibold">Neraca Saldo (Trial Balance)</span>
                 <ArrowUpRight className="w-4 h-4 text-blue-700" />
               </button>
               <button
                 onClick={() => onNavigateTab('reports', 'laba-rugi')}
                 className="w-full flex items-center justify-between p-2.5 bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg text-xs text-slate-800 transition-colors cursor-pointer"
               >
-                <span className="font-semibold">3. Laporan Laba Rugi</span>
+                <span className="font-semibold">Laporan Penghasilan Komprehensif (Laba Rugi)</span>
                 <ArrowUpRight className="w-4 h-4 text-red-600" />
               </button>
               <button
                 onClick={() => onNavigateTab('reports', 'perubahan-modal')}
                 className="w-full flex items-center justify-between p-2.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-lg text-xs text-slate-800 transition-colors cursor-pointer"
               >
-                <span className="font-semibold">4. Laporan Perubahan Modal</span>
+                <span className="font-semibold">Laporan Perubahan Aset Neto (Modal)</span>
                 <ArrowUpRight className="w-4 h-4 text-blue-700" />
               </button>
               <button
                 onClick={() => onNavigateTab('reports', 'neraca')}
                 className="w-full flex items-center justify-between p-2.5 bg-slate-50 hover:bg-red-50 border border-slate-200 hover:border-red-200 rounded-lg text-xs text-slate-800 transition-colors cursor-pointer"
               >
-                <span className="font-semibold">5. Laporan Neraca Keuangan</span>
+                <span className="font-semibold">Laporan Posisi Keuangan (Neraca)</span>
                 <ArrowUpRight className="w-4 h-4 text-red-600" />
               </button>
             </div>

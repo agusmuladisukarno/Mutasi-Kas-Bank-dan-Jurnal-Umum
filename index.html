@@ -3,7 +3,45 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/favicon.svg?v=2" />
+    <title>blabara.online</title>
+    <script>
+      (function() {
+        function isBenignDbError(err, msg) {
+          var str = ((err && (err.message || err.name || err.code || '' + err)) || msg || '').toLowerCase();
+          return str.indexOf('database is closing') !== -1 ||
+                 str.indexOf('connection is closing') !== -1 ||
+                 str.indexOf('closing/hidden') !== -1 ||
+                 str.indexOf('indexeddb') !== -1 ||
+                 str.indexOf('quota limit exceeded') !== -1 ||
+                 str.indexOf('resource-exhausted') !== -1;
+        }
+        window.addEventListener('unhandledrejection', function(e) {
+          if (isBenignDbError(e.reason)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+          }
+        }, true);
+        window.addEventListener('error', function(e) {
+          if (isBenignDbError(e.error, e.message)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+          }
+        }, true);
+        var oldOnError = window.onerror;
+        window.onerror = function(msg, url, line, col, err) {
+          if (isBenignDbError(err, msg)) {
+            return true;
+          }
+          if (oldOnError) return oldOnError(msg, url, line, col, err);
+          return false;
+        };
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
